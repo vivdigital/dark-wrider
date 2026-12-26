@@ -5,6 +5,18 @@ All notable changes to Dark Wrider are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/).
 
+## [2.4.10] - 2026-12-26
+
+### Fixed
+
+- Retail product photos (Lowe's, Target, Home Depot, Walmart, and similar) no longer turn near-black in Dynamic mode. Those sites put `mix-blend-mode: multiply` (or `darken` / `color-burn`) on product images so white photo backgrounds disappear into light-gray cards; once Dark Wrider darkened the card, the blend crushed the photo. The Dynamic stylesheet now paints `img`, `picture`, `canvas`, `video`, and `svg` with `mix-blend-mode: normal`.
+- The Dynamic scan also neutralises `mix-blend-mode: multiply` / `darken` / `color-burn` set inline with `!important` on a media element, and the same blend modes on a wrapper (`div`, `a`, `figure`) around a photo. Photo background images using `background-blend-mode: multiply` / `darken` / `color-burn` are neutralised too.
+- Blend overrides are recorded like other inline fixes, so turning Dark Wrider off (or switching modes) restores the site's original blend modes and inline styles exactly.
+
+### Added
+
+- Unit and Playwright Chromium tests in `tests/blend.test.js` (fixture `tools/blend_fixture.py`) covering blend modes on images, wrappers, inline `!important`, and background images, rendered pixel brightness inside darkened cards, and clean restoration when turned off.
+
 ## [2.4.9] - 2026-12-26
 
 ### Fixed

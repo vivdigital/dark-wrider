@@ -1,4 +1,4 @@
-// Dark Wrider popup v2.4.9 — slider saves are debounced so dragging a slider
+// Dark Wrider popup v2.4.10 — slider saves are debounced so dragging a slider
 // doesn't hammer storage (and the page) on every tick.
 const $ = id => document.getElementById(id);
 let state, hostname = "", settings, tabId = null;
