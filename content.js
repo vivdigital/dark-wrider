@@ -1,4 +1,4 @@
-// Dark Wrider content script v2.4.6 — performance-first.
+// Dark Wrider content script v2.4.9 — performance-first.
 // Fixes for Gmail-class heavy apps:
 //  - Slider changes update ONLY the stylesheet text, never a rescan.
 //  - Scanning is chunked across idle frames (no long blocking task).
@@ -21,7 +21,7 @@
   }
   const STYLE_ID = "dark-wrider-style";
   const CUSTOM_ID = "dark-wrider-custom";
-  const ATTR = "data-nw-fixed";
+  const ATTR = "data-dw-fixed";
   const FLASH_KEY = "darkWrider:flash:" + HOST;
   const LITE = HOST === "mail.google.com" || HOST === "calendar.google.com";
   const MAX_FIX = LITE ? 2500 : 9000;
@@ -165,8 +165,8 @@
       ${GRID_CANVAS} { filter: ${SHEETS_CANVAS_FILTER} !important; }` : ""}
       /* Hyperlinks: black before inversion renders as white after it. */
       a:any-link, a:any-link * { color: #000000 !important; }
-      .nw-photo-bg { filter: invert(1) hue-rotate(180deg) !important; }
-      .nw-photo-bg img, .nw-photo-bg video { filter: none !important; }`;
+      .dw-photo-bg { filter: invert(1) hue-rotate(180deg) !important; }
+      .dw-photo-bg img, .dw-photo-bg video { filter: none !important; }`;
   }
 
   // ---------- hover backgrounds ----------
@@ -320,13 +320,13 @@
   const chromeFixed = [];
   function neutralizeChrome(nodes) {
     for (const el of nodes) {
-      if (!el || el.nodeType !== 1 || el.hasAttribute("data-nw-chrome")) continue;
+      if (!el || el.nodeType !== 1 || el.hasAttribute("data-dw-chrome")) continue;
       if (SKIP.has(el.tagName)) continue;
       const c = parseRGB(getComputedStyle(el).backgroundColor);
       if (!c || c.a < 0.5) continue;
       const { h, l } = rgbToHsl(c.r, c.g, c.b);
       if (!isPaleCoolChrome(h, l, chromaOf(c))) continue;
-      el.setAttribute("data-nw-chrome", "1");
+      el.setAttribute("data-dw-chrome", "1");
       setProp(el, "background-color", neutralLightFor(c));
       chromeFixed.push(new WeakRef(el));
     }
@@ -356,7 +356,7 @@
       }
       originals.delete(el);
       ownStyles.delete(el);
-      el.removeAttribute("data-nw-chrome");
+      el.removeAttribute("data-dw-chrome");
     }
     chromeFixed.length = 0;
   }
@@ -577,11 +577,11 @@
       const end = Math.min(i + CHUNK, els.length);
       for (; i < end; i++) {
         const el = els[i];
-        if (el.classList.contains("nw-photo-bg")) continue;
+        if (el.classList.contains("dw-photo-bg")) continue;
         const cs = getComputedStyle(el);
         if (cs.backgroundImage && cs.backgroundImage.includes("url(")) {
           const r = el.getBoundingClientRect();
-          if (r.width > 120 && r.height > 80) el.classList.add("nw-photo-bg");
+          if (r.width > 120 && r.height > 80) el.classList.add("dw-photo-bg");
         }
       }
       if (token !== photoToken) return;
@@ -595,6 +595,7 @@
   let isActive = false;
   let skippedDark = false;
   let applySeq = 0;
+  let appliedOnce = false;
 
   function remove() {
     photoToken++;
@@ -602,7 +603,7 @@
       const el = document.getElementById(id);
       if (el) el.remove();
     }
-    document.querySelectorAll(".nw-photo-bg").forEach(el => el.classList.remove("nw-photo-bg"));
+    document.querySelectorAll(".dw-photo-bg").forEach(el => el.classList.remove("dw-photo-bg"));
     stopHoverWatch();
     clearChromeNeutralize();
     hoverOverrides = "";
@@ -663,10 +664,12 @@
   }
 
   function writeFlashFlag(on) {
+    if (!IS_TOP || !HOST) return;
     try { chrome.storage.local.set({ [FLASH_KEY]: !!on }); } catch (e) {}
   }
 
   function apply(state) {
+    appliedOnce = true;
     const s = nrSettingsFor(state, HOST);
     // Already-dark detection must not run on a page WE darkened: sampling
     // our own output reads "dark" and used to switch the theme off on the
@@ -735,7 +738,7 @@
       // document_start has no <body> yet, so already-dark sampling would
       // always miss. Keep flash-prevention up, then judge once body exists.
       if (maySkipDark && !document.body) {
-        if (lastState.globalEnabled && s.enabled && nrWithinSchedule(lastState)) injectPreStyle();
+        if (lastState.globalEnabled && s.enabled && nrWithinSchedule(lastState) && (IS_TOP || s.mode !== "filter")) injectPreStyle();
         await waitForBody();
         if (seq !== applySeq) return;
       }
@@ -743,7 +746,7 @@
       if (IS_TOP) {
         // Truthful toolbar badge: reflects schedule and already-dark
         // skips, which the background script can't see on its own.
-        chrome.runtime.sendMessage({ type: "nw-state", active: isActive }).catch(() => {});
+        chrome.runtime.sendMessage({ type: "dw-state", active: isActive }).catch(() => {});
       }
     } catch (e) {}
   }
@@ -751,11 +754,13 @@
   // Anti-flash on reload for sites themed last time. Extension storage is
   // invisible to the page. storage.session is not exposed to content
   // scripts by default, so the flag lives in storage.local.
-  try {
-    chrome.storage.local.get(FLASH_KEY).then(data => {
-      if (data && data[FLASH_KEY]) injectPreStyle();
-    }).catch(() => {});
-  } catch (e) {}
+  if (IS_TOP && HOST) {
+    try {
+      chrome.storage.local.get(FLASH_KEY).then(data => {
+        if (!appliedOnce && data && data[FLASH_KEY]) injectPreStyle();
+      }).catch(() => {});
+    } catch (e) {}
+  }
 
   loadAndApply();
   chrome.storage.onChanged.addListener((changes, area) => {
@@ -765,7 +770,7 @@
     if (changes[NR_META_KEY] || changes[NR_SITE_PREFIX + HOST]) loadAndApply();
   });
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-    if (msg && msg.type === "nw-get-state") {
+    if (msg && msg.type === "dw-get-state") {
       sendResponse({ active: isActive, skippedDark, inSchedule: lastState ? nrWithinSchedule(lastState) : true });
     }
   });
