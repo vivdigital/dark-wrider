@@ -137,6 +137,21 @@ describe("storage writes", () => {
     assert.equal(env.store["darkWrider:site:other.com"], undefined);
     assert.equal(env.store["darkWrider:site:example.com"].enabled, true);
   });
+
+  it("nrRemoveSite also deletes the legacy nightWrider site key so a failed migration cannot resurrect it", async () => {
+    env.store["nightWrider:site:other.com"] = { enabled: false, mode: "filter", brightness: 80, contrast: 100, sepia: 0, grayscale: 0, customCss: "" };
+    env.store["nightWrider:site:example.com"] = { enabled: false, mode: "dynamic", brightness: 100, contrast: 100, sepia: 0, grayscale: 0, customCss: "" };
+    await shared.nrRemoveSite("other.com");
+    assert.equal(env.store["darkWrider:site:other.com"], undefined);
+    assert.equal(env.store["nightWrider:site:other.com"], undefined);
+    // Other hosts' legacy keys are left for the migration.
+    assert.ok(env.store["nightWrider:site:example.com"]);
+    // Simulate the next load retrying a migration that failed earlier.
+    await shared.nrMigrateLegacyStorage();
+    const state = await shared.nrLoad();
+    assert.equal(state.sites["other.com"], undefined);
+    assert.equal((await shared.nrLoadForHost("other.com")).sites["other.com"], undefined);
+  });
 });
 
 describe("nrHostFromUrl", () => {
@@ -169,28 +184,61 @@ describe("nrHostFromUrl", () => {
 describe("nrNormalizeImported", () => {
   const { nrNormalizeImported, NR_SYNC_ITEM_LIMIT } = loadShared();
 
-  it("validates shape, clamps sliders, normalizes hosts, and rejects invalid times", () => {
+  it("validates shape, clamps sliders, and normalizes hosts", () => {
     const res = nrNormalizeImported({
       globalEnabled: true,
       autoSkipDark: false,
-      schedule: { enabled: true, start: "25:99", end: "06:30" },
+      schedule: { enabled: true, start: "20:15", end: "06:30" },
       defaults: { enabled: true, mode: "filter", brightness: 999, contrast: 10, sepia: -5, grayscale: 200, customCss: "" },
       sites: {
         "Example.COM": { enabled: false, mode: "filter", brightness: 80, contrast: 110, sepia: 10, grayscale: 5, customCss: "body{}" },
-        "localhost": { enabled: true, mode: "dynamic" },
-        "..": { enabled: true },
-        ".bad.com": { enabled: true },
-        "-bad.com": { enabled: true }
+        "localhost": { enabled: true, mode: "dynamic" }
       }
     });
     assert.equal(res.error, null);
-    assert.equal(res.state.schedule.start, "19:00");
+    assert.equal(res.state.schedule.start, "20:15");
     assert.equal(res.state.schedule.end, "06:30");
     assert.equal(res.state.defaults.brightness, 150);
     assert.equal(res.state.defaults.contrast, 50);
     assert.equal(res.state.defaults.sepia, 0);
     assert.equal(res.state.defaults.grayscale, 100);
     assert.deepEqual(Object.keys(res.state.sites).sort(), ["example.com", "localhost"]);
+  });
+
+  it("rejects invalid schedule times with a clear error instead of falling back", () => {
+    for (const bad of ["25:99", "24:00", "7:00", "19:60", "", 1900, null]) {
+      const start = nrNormalizeImported({ sites: {}, schedule: { enabled: true, start: bad, end: "06:30" } });
+      assert.equal(start.state, null, String(bad));
+      assert.match(start.error, /Schedule start time .* isn't valid \(use 24-hour HH:MM, 00:00–23:59\)/);
+      const end = nrNormalizeImported({ sites: {}, schedule: { enabled: true, start: "19:00", end: bad } });
+      assert.equal(end.state, null, String(bad));
+      assert.match(end.error, /Schedule end time .* isn't valid/);
+    }
+    const badSchedule = nrNormalizeImported({ sites: {}, schedule: "19:00-07:00" });
+    assert.equal(badSchedule.state, null);
+    assert.match(badSchedule.error, /schedule .* isn't valid/);
+    // Missing schedule fields still use the defaults.
+    const missing = nrNormalizeImported({ sites: {}, schedule: { enabled: true } });
+    assert.equal(missing.error, null);
+    assert.equal(missing.state.schedule.start, "19:00");
+    assert.equal(missing.state.schedule.end, "07:00");
+    const bounds = nrNormalizeImported({ sites: {}, schedule: { enabled: true, start: "00:00", end: "23:59" } });
+    assert.equal(bounds.error, null);
+    assert.equal(bounds.state.schedule.end, "23:59");
+  });
+
+  it("rejects malformed site hostnames with a clear error instead of dropping them", () => {
+    for (const bad of ["..", ".bad.com", "-bad.com", "bad-.com", "bad host.com", "https://example.com", ""]) {
+      const res = nrNormalizeImported({
+        sites: { "example.com": { enabled: true }, [bad]: { enabled: true } }
+      });
+      assert.equal(res.state, null, JSON.stringify(bad));
+      assert.match(res.error, /isn't a valid hostname, so nothing was imported/);
+      assert.ok(res.error.includes(JSON.stringify(bad)), res.error);
+    }
+    const badEntry = nrNormalizeImported({ sites: { "example.com": "on" } });
+    assert.equal(badEntry.state, null);
+    assert.match(badEntry.error, /Settings for example\.com aren't valid/);
   });
 
   it("rejects non-object shapes and oversized per-site custom CSS", () => {

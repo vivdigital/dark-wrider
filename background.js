@@ -95,5 +95,7 @@ chrome.storage.onChanged.addListener(async (changes, area) => {
   if (!found) return;
   if (!found.hostname) { await setBadge(found.tab.id, false); return; }
   if (!changes[NR_META_KEY] && !changes[NR_SITE_PREFIX + found.hostname]) return;
-  updateBadge(found.tab.id, found.tab.url, { preferStorage: true });
+  // Ask the live content script first (storage is only a fallback when the
+  // tab can't be reached), so a page skipped as already dark never flashes ON.
+  updateBadge(found.tab.id, found.tab.url);
 });

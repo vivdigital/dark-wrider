@@ -141,6 +141,49 @@ describe("background.js bug fixes", () => {
     assert.equal(bg.lastBadge(3), "ON");
   });
 
+  it("asks the live content script on storage change so a skipped-dark page never flashes ON", async () => {
+    const tab = { id: 5, url: "https://dark.example.com/" };
+    const asked = [];
+    const bg = loadBackground({
+      activeTab: tab,
+      store: {
+        "darkWrider:meta": { globalEnabled: true, autoSkipDark: true },
+        "darkWrider:site:dark.example.com": { enabled: true, mode: "dynamic", brightness: 90, contrast: 100, sepia: 0, grayscale: 0, customCss: "" }
+      },
+      sendMessageImpl: async (tabId, msg) => {
+        asked.push(msg.type);
+        return { active: false, skippedDark: true };
+      }
+    });
+    await bg.events.onChanged.fire({ "darkWrider:site:dark.example.com": { newValue: { brightness: 90 } } }, "sync");
+    await flush();
+    await flush();
+    assert.deepEqual(asked, ["dw-get-state"]);
+    assert.equal(bg.badges.some(b => b.type === "text" && b.text === "ON"), false);
+    assert.equal(bg.lastBadge(5), "");
+
+    // Meta changes take the same live-first path.
+    await bg.events.onChanged.fire({ "darkWrider:meta": { newValue: { globalEnabled: true } } }, "sync");
+    await flush();
+    await flush();
+    assert.equal(bg.badges.some(b => b.type === "text" && b.text === "ON"), false);
+  });
+
+  it("falls back to storage on storage change when the tab can't be reached", async () => {
+    const tab = { id: 6, url: "https://example.com/" };
+    const bg = loadBackground({
+      activeTab: tab,
+      store: {
+        "darkWrider:meta": { globalEnabled: true, autoSkipDark: true },
+        "darkWrider:site:example.com": { enabled: false, mode: "dynamic" }
+      }
+    });
+    await bg.events.onChanged.fire({ "darkWrider:site:example.com": { newValue: { enabled: false } } }, "sync");
+    await flush();
+    await flush();
+    assert.equal(bg.lastBadge(6), "");
+  });
+
   it("ignores storage.onChanged events for unrelated hosts", async () => {
     const tab = { id: 4, url: "https://example.com/" };
     const bg = loadBackground({ activeTab: tab });
@@ -418,7 +461,7 @@ describe("popup.js bug fixes", () => {
     await p.els["reset-site"].onclick();
     assert.equal(p.timers.size, 0);
     await p.runTimers();
-    assert.deepEqual(p.removes, ["darkWrider:site:example.com"]);
+    assert.deepEqual(p.removes, ["darkWrider:site:example.com", "nightWrider:site:example.com"]);
     assert.equal(p.writes.length, 0);
   });
 

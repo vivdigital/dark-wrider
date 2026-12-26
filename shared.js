@@ -85,8 +85,19 @@ function nrNormalizeImported(parsed) {
     /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(h);
   const sites = {};
   for (const [host, s] of Object.entries(parsed.sites)) {
+    if (!validHost(host)) {
+      return {
+        state: null,
+        error: `Site name ${JSON.stringify(host)} isn't a valid hostname, so nothing was imported.`
+      };
+    }
     const clean = cleanSite(s);
-    if (!clean || !validHost(host)) continue;
+    if (!clean) {
+      return {
+        state: null,
+        error: `Settings for ${host.toLowerCase()} aren't valid, so nothing was imported.`
+      };
+    }
     const lower = host.toLowerCase();
     const itemBytes = nrUtf8Bytes(NR_SITE_PREFIX + lower) + nrUtf8Bytes(JSON.stringify(clean));
     if (itemBytes > NR_SYNC_ITEM_LIMIT) {
@@ -97,15 +108,27 @@ function nrNormalizeImported(parsed) {
     }
     sites[lower] = clean;
   }
-  const time = v => (typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : null);
+  const isTime = v => typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+  if (parsed.schedule !== undefined && parsed.schedule !== null &&
+      (typeof parsed.schedule !== "object" || Array.isArray(parsed.schedule))) {
+    return { state: null, error: "The schedule in that file isn't valid, so nothing was imported." };
+  }
   const sch = parsed.schedule && typeof parsed.schedule === "object" ? parsed.schedule : {};
+  for (const field of ["start", "end"]) {
+    if (sch[field] !== undefined && !isTime(sch[field])) {
+      return {
+        state: null,
+        error: `Schedule ${field} time ${JSON.stringify(sch[field])} isn't valid (use 24-hour HH:MM, 00:00–23:59), so nothing was imported.`
+      };
+    }
+  }
   const state = {
     globalEnabled: parsed.globalEnabled !== false,
     autoSkipDark: parsed.autoSkipDark !== false,
     schedule: {
       enabled: sch.enabled === true,
-      start: time(sch.start) || "19:00",
-      end: time(sch.end) || "07:00"
+      start: sch.start === undefined ? "19:00" : sch.start,
+      end: sch.end === undefined ? "07:00" : sch.end
     },
     defaults: cleanSite(parsed.defaults) || { ...NR_DEFAULTS.defaults },
     sites
@@ -272,8 +295,13 @@ async function nrSaveSite(hostname, settings) {
   }
 }
 
+// Remove the legacy key as well, so a migration that failed earlier can
+// never bring back old settings for a site the user reset or removed.
 async function nrRemoveSite(hostname) {
-  await chrome.storage.sync.remove(NR_SITE_PREFIX + hostname);
+  await chrome.storage.sync.remove([
+    NR_SITE_PREFIX + hostname,
+    NR_LEGACY_SITE_PREFIX + hostname
+  ]);
 }
 
 async function nrReplaceAll(state) {

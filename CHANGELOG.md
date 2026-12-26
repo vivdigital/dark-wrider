@@ -5,7 +5,7 @@ All notable changes to Dark Wrider are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [2.4.9] - 2026-12-26
 
 ### Fixed
 
@@ -16,6 +16,9 @@ and this project uses [Semantic Versioning](https://semver.org/).
 - `popup.js` preserves unsaved Custom CSS drafts across slider saves and rejected CSS saves (`cssDirty` only clears after save succeeds).
 - `popup.js` disables `#controls` and its inner inputs/buttons on non-themeable pages, preventing accidental global default mutation or empty-host removal.
 - Import validation (`nrNormalizeImported` in `shared.js`) now rejects invalid schedule times (such as `25:99`) and malformed hostnames, checks Chrome `storage.sync`'s 8 KB per-item quota before writing, and separates JSON syntax errors from sync quota errors.
+- Import validation (`nrNormalizeImported`) now truly rejects the whole import with a clear error when a schedule start/end time is invalid (such as `25:99`) or a site name is not a valid hostname, instead of silently falling back to the default times or dropping the malformed site. Missing schedule times still use the defaults.
+- Resetting or removing a site (`nrRemoveSite`) now deletes both `darkWrider:site:<host>` and the legacy `nightWrider:site:<host>` key, so a migration that failed earlier can never bring back old settings for that site.
+- `background.js` now asks the live content script (`dw-get-state`) first when `storage.onChanged` updates the current site or meta, falling back to storage only when the tab can't be reached, so an already-dark page that was skipped no longer briefly flashes **ON**.
 
 ### Changed
 
