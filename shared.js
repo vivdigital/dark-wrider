@@ -1,14 +1,16 @@
 // Dark Wrider — shared defaults, site presets, and storage.
 //
 // Storage layout (chrome.storage.sync):
-//   "nightWrider:meta"        -> { globalEnabled, autoSkipDark, schedule, defaults }
-//   "nightWrider:site:<host>" -> per-site settings
+//   "darkWrider:meta"        -> { globalEnabled, autoSkipDark, schedule, defaults }
+//   "darkWrider:site:<host>" -> per-site settings
 // Settings are sharded per site because sync caps each item at 8KB — one
 // combined object would silently stop saving once the site list (or a
 // custom-CSS entry) grew past that. The content script only reads the
 // meta item plus its own site's item.
-const NR_META_KEY = "nightWrider:meta";
-const NR_SITE_PREFIX = "nightWrider:site:";
+const NR_META_KEY = "darkWrider:meta";
+const NR_SITE_PREFIX = "darkWrider:site:";
+const NR_LEGACY_META_KEY = "nightWrider:meta";
+const NR_LEGACY_SITE_PREFIX = "nightWrider:site:";
 const NR_DEFAULTS = {
   globalEnabled: true,
   autoSkipDark: true,
@@ -23,8 +25,119 @@ const NR_NATIVE_DARK = [
 ];
 const NR_PREFER_FILTER = ["docs.google.com","sheets.google.com","slides.google.com","drive.google.com"];
 
+const NR_SYNC_ITEM_LIMIT = 8192;
+
 function nrHostMatches(hostname, list) {
   return list.some(d => hostname === d || hostname.endsWith("." + d));
+}
+
+// Extract a themeable hostname. Chrome forbids content scripts on browser
+// internal pages (chrome://extensions has hostname "extensions"), extension
+// pages, and Chrome Web Store pages.
+function nrHostFromUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== "string") return "";
+  let url;
+  try { url = new URL(rawUrl); } catch { return ""; }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return "";
+  const host = (url.hostname || "").toLowerCase();
+  if (!host) return "";
+  if (host === "chromewebstore.google.com") return "";
+  if (host === "chrome.google.com" && url.pathname.startsWith("/webstore")) return "";
+  return host;
+}
+
+function nrUtf8Bytes(str) {
+  if (typeof TextEncoder !== "undefined") return new TextEncoder().encode(str).length;
+  let bytes = 0;
+  for (let i = 0; i < str.length; i++) {
+    const c = str.charCodeAt(i);
+    if (c < 0x80) bytes += 1;
+    else if (c < 0x800) bytes += 2;
+    else if (c >= 0xd800 && c <= 0xdbff) { bytes += 4; i++; }
+    else bytes += 3;
+  }
+  return bytes;
+}
+
+// Validate an imported settings file instead of trusting its shape:
+// clamp sliders, check enums/times/hostnames, and enforce Chrome sync's
+// per-item 8 KB cap before writing.
+function nrNormalizeImported(parsed) {
+  const badShape = { state: null, error: "That file doesn't look like Dark Wrider settings." };
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return badShape;
+  if (!parsed.sites || typeof parsed.sites !== "object" || Array.isArray(parsed.sites)) return badShape;
+  const num = (v, lo, hi, fallback) =>
+    typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fallback;
+  const cleanSite = s => {
+    if (!s || typeof s !== "object" || Array.isArray(s)) return null;
+    return {
+      enabled: s.enabled !== false,
+      mode: s.mode === "filter" ? "filter" : "dynamic",
+      brightness: num(s.brightness, 50, 150, 100),
+      contrast: num(s.contrast, 50, 150, 100),
+      sepia: num(s.sepia, 0, 100, 0),
+      grayscale: num(s.grayscale, 0, 100, 0),
+      customCss: typeof s.customCss === "string" ? s.customCss : ""
+    };
+  };
+  const validHost = h =>
+    h.length > 0 && h.length <= 253 &&
+    /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(h);
+  const sites = {};
+  for (const [host, s] of Object.entries(parsed.sites)) {
+    if (!validHost(host)) {
+      return {
+        state: null,
+        error: `Site name ${JSON.stringify(host)} isn't a valid hostname, so nothing was imported.`
+      };
+    }
+    const clean = cleanSite(s);
+    if (!clean) {
+      return {
+        state: null,
+        error: `Settings for ${host.toLowerCase()} aren't valid, so nothing was imported.`
+      };
+    }
+    const lower = host.toLowerCase();
+    const itemBytes = nrUtf8Bytes(NR_SITE_PREFIX + lower) + nrUtf8Bytes(JSON.stringify(clean));
+    if (itemBytes > NR_SYNC_ITEM_LIMIT) {
+      return {
+        state: null,
+        error: `Custom CSS for ${lower} is too large for Chrome sync (8 KB limit per site).`
+      };
+    }
+    sites[lower] = clean;
+  }
+  const isTime = v => typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+  if (parsed.schedule !== undefined && parsed.schedule !== null &&
+      (typeof parsed.schedule !== "object" || Array.isArray(parsed.schedule))) {
+    return { state: null, error: "The schedule in that file isn't valid, so nothing was imported." };
+  }
+  const sch = parsed.schedule && typeof parsed.schedule === "object" ? parsed.schedule : {};
+  for (const field of ["start", "end"]) {
+    if (sch[field] !== undefined && !isTime(sch[field])) {
+      return {
+        state: null,
+        error: `Schedule ${field} time ${JSON.stringify(sch[field])} isn't valid (use 24-hour HH:MM, 00:00–23:59), so nothing was imported.`
+      };
+    }
+  }
+  const state = {
+    globalEnabled: parsed.globalEnabled !== false,
+    autoSkipDark: parsed.autoSkipDark !== false,
+    schedule: {
+      enabled: sch.enabled === true,
+      start: sch.start === undefined ? "19:00" : sch.start,
+      end: sch.end === undefined ? "07:00" : sch.end
+    },
+    defaults: cleanSite(parsed.defaults) || { ...NR_DEFAULTS.defaults },
+    sites
+  };
+  const metaBytes = nrUtf8Bytes(NR_META_KEY) + nrUtf8Bytes(JSON.stringify(nrMetaPayload(state)));
+  if (metaBytes > NR_SYNC_ITEM_LIMIT) {
+    return { state: null, error: "Default settings are too large for Chrome sync (8 KB limit)." };
+  }
+  return { state, error: null };
 }
 
 // Precedence: built-in defaults < user's "default everywhere" < site
@@ -91,9 +204,33 @@ function nrSliderFilterValue(s) {
   return `brightness(${brightness}) contrast(${contrast}) sepia(${sepia}) grayscale(${grayscale})`;
 }
 
+// Migrate settings from the old "nightWrider:*" keys to "darkWrider:*" without
+// overwriting anything already written under the new keys.
+async function nrMigrateLegacyStorage(preloaded) {
+  const all = preloaded || await chrome.storage.sync.get(null);
+  const legacyKeys = Object.keys(all).filter(
+    k => k === NR_LEGACY_META_KEY || k.startsWith(NR_LEGACY_SITE_PREFIX)
+  );
+  if (!legacyKeys.length) return { migrated: 0, removed: 0 };
+  const toSet = {};
+  for (const key of legacyKeys) {
+    const nextKey = key === NR_LEGACY_META_KEY
+      ? NR_META_KEY
+      : NR_SITE_PREFIX + key.slice(NR_LEGACY_SITE_PREFIX.length);
+    if (!Object.prototype.hasOwnProperty.call(all, nextKey)) {
+      toSet[nextKey] = all[key];
+      all[nextKey] = all[key];
+    }
+  }
+  if (Object.keys(toSet).length) await chrome.storage.sync.set(toSet);
+  await chrome.storage.sync.remove(legacyKeys);
+  return { migrated: Object.keys(toSet).length, removed: legacyKeys.length };
+}
+
 // Full state (popup, background).
 async function nrLoad() {
   const all = await chrome.storage.sync.get(null);
+  await nrMigrateLegacyStorage(all);
   const sites = {};
   for (const [key, value] of Object.entries(all)) {
     if (key.startsWith(NR_SITE_PREFIX)) sites[key.slice(NR_SITE_PREFIX.length)] = value;
@@ -105,9 +242,17 @@ async function nrLoad() {
 async function nrLoadForHost(hostname) {
   const siteKey = NR_SITE_PREFIX + hostname;
   const stored = await chrome.storage.sync.get([NR_META_KEY, siteKey]);
+  let meta = stored[NR_META_KEY];
+  let site = stored[siteKey];
+  if (meta === undefined || site === undefined) {
+    const legacySiteKey = NR_LEGACY_SITE_PREFIX + hostname;
+    const legacy = await chrome.storage.sync.get([NR_LEGACY_META_KEY, legacySiteKey]);
+    if (meta === undefined && legacy[NR_LEGACY_META_KEY] !== undefined) meta = legacy[NR_LEGACY_META_KEY];
+    if (site === undefined && legacy[legacySiteKey] !== undefined) site = legacy[legacySiteKey];
+  }
   const sites = {};
-  if (stored[siteKey]) sites[hostname] = stored[siteKey];
-  return nrAssemble(stored[NR_META_KEY], sites);
+  if (site) sites[hostname] = site;
+  return nrAssemble(meta, sites);
 }
 
 // Write only keys whose values actually changed. Rewriting every site on
@@ -150,8 +295,13 @@ async function nrSaveSite(hostname, settings) {
   }
 }
 
+// Remove the legacy key as well, so a migration that failed earlier can
+// never bring back old settings for a site the user reset or removed.
 async function nrRemoveSite(hostname) {
-  await chrome.storage.sync.remove(NR_SITE_PREFIX + hostname);
+  await chrome.storage.sync.remove([
+    NR_SITE_PREFIX + hostname,
+    NR_LEGACY_SITE_PREFIX + hostname
+  ]);
 }
 
 async function nrReplaceAll(state) {
@@ -185,9 +335,13 @@ function nrPopupStatus(state, hostname, runtime) {
 
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
-    NR_META_KEY, NR_SITE_PREFIX, NR_DEFAULTS, NR_NATIVE_DARK, NR_PREFER_FILTER,
-    nrHostMatches, nrSettingsFor, nrWithinSchedule, nrAssemble, nrMetaPayload,
-    nrSame, nrSlidersNeutral, nrSliderFilterValue, nrLoad, nrLoadForHost,
+    NR_META_KEY, NR_SITE_PREFIX, NR_LEGACY_META_KEY, NR_LEGACY_SITE_PREFIX,
+    NR_DEFAULTS, NR_NATIVE_DARK, NR_PREFER_FILTER,
+    NR_SYNC_ITEM_LIMIT,
+    nrHostMatches, nrHostFromUrl, nrUtf8Bytes, nrNormalizeImported,
+    nrSettingsFor, nrWithinSchedule, nrAssemble, nrMetaPayload,
+    nrSame, nrSlidersNeutral, nrSliderFilterValue, nrMigrateLegacyStorage,
+    nrLoad, nrLoadForHost,
     nrSave, nrPatchMeta, nrSaveSite, nrRemoveSite, nrReplaceAll, nrIsOurKey,
     nrPopupStatus
   };

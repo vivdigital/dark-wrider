@@ -128,7 +128,7 @@ async def main():
           };
         })()"""))
         # Turn off: globalEnabled false.
-        await pg.evaluate("window.__store['nightWrider:meta'] = { globalEnabled: false }; window.__chg({'nightWrider:meta': {}}, 'sync')")
+        await pg.evaluate("window.__store['darkWrider:meta'] = { globalEnabled: false }; window.__chg({'darkWrider:meta': {}}, 'sync')")
         await pg.wait_for_timeout(800)
         out["restored"] = await pg.evaluate("({ buttonOutline: document.getElementById('black').style.getPropertyValue('outline'), alertBg: document.getElementById('alert').style.getPropertyValue('background-color') })")
 
@@ -138,7 +138,7 @@ async def main():
             await sp.route("https://docs.google.com/**", lambda route: route.fulfill(status=200, content_type="text/html", body=SHEETS))
             await sp.goto("https://docs.google.com/spreadsheets/d/fixture/edit")
             if mode == "dynamic":
-                await sp.evaluate("window.__store['nightWrider:site:docs.google.com'] = { enabled: true, mode: 'dynamic' }")
+                await sp.evaluate("window.__store['darkWrider:site:docs.google.com'] = { enabled: true, mode: 'dynamic' }")
             await inject(sp)
             sheets[mode + "CanvasFilter"] = await sp.evaluate("getComputedStyle(document.getElementById('grid')).filter")
             sheets[mode + "HtmlFilter"] = await sp.evaluate("getComputedStyle(document.documentElement).filter")
@@ -149,7 +149,7 @@ async def main():
         for mode in ("dynamic", "filter"):
             cp = await ctx.new_page()
             await cp.set_content(CHARCOAL_PAGE)
-            await cp.evaluate("m => window.__store['nightWrider:site:' + location.hostname] = { enabled: true, mode: m }", mode)
+            await cp.evaluate("m => window.__store['darkWrider:site:' + location.hostname] = { enabled: true, mode: m }", mode)
             await inject(cp)
             shot = await cp.screenshot()
             res = {
@@ -159,7 +159,7 @@ async def main():
             }
             await cp.evaluate("scrollTo(0,1500)")
             res["fixedTopAfterScroll"] = await cp.evaluate("document.getElementById('fx').getBoundingClientRect().top")
-            await cp.evaluate("window.__store['nightWrider:meta'] = { globalEnabled: false }; window.__chg({'nightWrider:meta': {}}, 'sync')")
+            await cp.evaluate("window.__store['darkWrider:meta'] = { globalEnabled: false }; window.__chg({'darkWrider:meta': {}}, 'sync')")
             await cp.wait_for_timeout(800)
             res["offBody"] = pixel(await cp.screenshot(), 850, 500)
             res["svgCount"] = await cp.evaluate("document.querySelectorAll('svg').length")
@@ -172,7 +172,7 @@ async def main():
             await sp.route("https://docs.google.com/**", lambda route: route.fulfill(status=200, content_type="text/html", body=SHEETS))
             await sp.goto("https://docs.google.com/spreadsheets/d/fixture/edit")
             if mode == "dynamic":
-                await sp.evaluate("window.__store['nightWrider:site:docs.google.com'] = { enabled: true, mode: 'dynamic' }")
+                await sp.evaluate("window.__store['darkWrider:site:docs.google.com'] = { enabled: true, mode: 'dynamic' }")
             await inject(sp)
             await sp.evaluate("(()=>{const c=document.getElementById('grid').getContext('2d');['#ffffff','#000000','#1155cc','#e1e1e1'].forEach((col,i)=>{c.fillStyle=col;c.fillRect(i*100,0,100,200)});})()")
             b = await sp.locator("#grid").screenshot()
@@ -189,7 +189,7 @@ async def main():
         for mode in ("dynamic", "filter"):
             op = await ctx.new_page()
             await op.set_content(OBSIDIAN_PAGE)
-            await op.evaluate("m => window.__store['nightWrider:site:' + location.hostname] = { enabled: true, mode: m }", mode)
+            await op.evaluate("m => window.__store['darkWrider:site:' + location.hostname] = { enabled: true, mode: m }", mode)
             await inject(op)
             def bgat_src():
                 pass

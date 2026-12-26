@@ -28,7 +28,7 @@ jobs:
         run: python3 tools/make_icons.py && git checkout -- icons
       - name: Unit and browser contrast tests
         env:
-          NW_REQUIRE_BROWSER: "1"
+          DW_REQUIRE_BROWSER: "1"
         run: |
           npm test 2>&1 | tee test-output.txt
           if grep -Eq '^(ℹ|#) skipped [1-9]' test-output.txt; then

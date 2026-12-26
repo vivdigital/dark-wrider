@@ -51,7 +51,7 @@ function runFixture() {
   const res = spawnSync("python3", [fixture], { encoding: "utf8", timeout: 120000 });
   if (res.status === 3) {
     // prerequisites missing: skip locally, but fail when CI requires them
-    if (process.env.NW_REQUIRE_BROWSER === "1") throw new Error(`browser fixture unavailable: ${res.stderr || res.stdout}`);
+    if (process.env.DW_REQUIRE_BROWSER === "1") throw new Error(`browser fixture unavailable: ${res.stderr || res.stdout}`);
     return null;
   }
   if (res.status !== 0) throw new Error(`fixture failed: ${res.stderr || res.stdout}`);

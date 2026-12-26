@@ -9,7 +9,9 @@ function loadShared(chromeMock) {
     console,
     module: { exports: {} },
     exports: {},
-    Date
+    Date,
+    URL,
+    TextEncoder
   };
   context.exports = context.module.exports;
   vm.createContext(context);
