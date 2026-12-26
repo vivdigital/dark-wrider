@@ -1,4 +1,4 @@
-// Dark Wrider content script v2.4.9 — performance-first.
+// Dark Wrider content script v2.4.10 — performance-first.
 // Fixes for Gmail-class heavy apps:
 //  - Slider changes update ONLY the stylesheet text, never a rescan.
 //  - Scanning is chunked across idle frames (no long blocking task).
@@ -144,6 +144,14 @@
          seen by the resting scan, so hovering flashed them white under
          light text. Keep table rows on elevated graphite while hovered. */
       tr:hover, tr:hover > td, tr:hover > th { background-color: #242424 !important; }
+      /* Retail product photos (Lowe's, Target, Home Depot, ...) use
+         mix-blend-mode: multiply/darken/color-burn so a white photo
+         background disappears into a light-gray card. Once the card is
+         darkened, multiplying the photo against dark gray crushes it to
+         near-black. Paint media normally; removing this sheet restores
+         the site's own blend mode. Inline !important blend modes and
+         wrapper-level blend modes are handled by the dynamic scan. */
+      img, picture, canvas, video, svg { mix-blend-mode: normal !important; }
       ${hoverOverrides}`;
   }
   function filterSheet(s) {
@@ -394,8 +402,49 @@
     ownStyles.set(el, el.getAttribute("style"));
   }
 
+  // Blend modes that multiply/darken a photo against the surface behind
+  // it. Harmless on a light card, but they crush the photo once Dark
+  // Wrider darkens that surface.
+  const CRUSH_BLEND = new Set(["multiply", "darken", "color-burn"]);
+  const MEDIA_TAGS = new Set(["IMG", "PICTURE", "CANVAS", "VIDEO", "SVG"]);
+  function markFixed(el) {
+    if (!el.hasAttribute(ATTR)) { el.setAttribute(ATTR, "1"); fixedRefs.push(new WeakRef(el)); }
+    if (!counted.has(el)) { counted.add(el); fixedCount++; }
+  }
+  // Media elements are skipped by the colour scan, but an inline
+  // mix-blend-mode: multiply !important on the <img> itself beats the
+  // stylesheet reset, so pin those to normal inline (restored on disable).
+  function fixMediaBlend(el) {
+    const mb = (getComputedStyle(el).mixBlendMode || "").trim();
+    if (!CRUSH_BLEND.has(mb)) return;
+    setProp(el, "mix-blend-mode", "normal");
+    markFixed(el);
+  }
+  // Wrapper (<div>/<a>/<figure>) carrying the blend mode around a photo,
+  // and photo background images blended with a darkened background colour.
+  function fixWrapperBlend(el, cs) {
+    let touched = false;
+    const mb = (cs.mixBlendMode || "").trim();
+    const selfMedia = MEDIA_TAGS.has(el.tagName) || el.tagName === "svg";
+    if (CRUSH_BLEND.has(mb) && (selfMedia || (el.querySelector && el.querySelector("img, picture, video, canvas, svg")))) {
+      setProp(el, "mix-blend-mode", "normal");
+      touched = true;
+    }
+    const bb = cs.backgroundBlendMode || "";
+    if (bb.split(",").some(x => CRUSH_BLEND.has(x.trim())) && cs.backgroundImage && cs.backgroundImage.includes("url(")) {
+      setProp(el, "background-blend-mode", "normal");
+      touched = true;
+    }
+    return touched;
+  }
+
   function fixElement(el) {
-    if (!el || el.nodeType !== 1 || SKIP.has(el.tagName) || scanned.has(el)) return;
+    if (!el || el.nodeType !== 1 || scanned.has(el)) return;
+    if (SKIP.has(el.tagName)) {
+      scanned.add(el);
+      if (MEDIA_TAGS.has(el.tagName) && fixedCount < MAX_FIX) fixMediaBlend(el);
+      return;
+    }
     scanned.add(el);
     if (fixedCount >= MAX_FIX) return;
     const cs = getComputedStyle(el);
@@ -445,10 +494,8 @@
       }
     }
     if (fixButtonOutline(el, cs)) touched = true;
-    if (touched) {
-      if (!el.hasAttribute(ATTR)) { el.setAttribute(ATTR, "1"); fixedRefs.push(new WeakRef(el)); }
-      if (!counted.has(el)) { counted.add(el); fixedCount++; }
-    }
+    if (fixWrapperBlend(el, cs)) touched = true;
+    if (touched) markFixed(el);
     if (el.shadowRoot) enqueue(el.shadowRoot.querySelectorAll("*"));
   }
 
