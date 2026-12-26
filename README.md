@@ -1,4 +1,4 @@
-# Dark Wrider — dark mode for every site (v2.4.10)
+# Dark Wrider — dark mode for every site (v2.4.11)
 
 ## Update
 
@@ -83,7 +83,7 @@ See [CHANGELOG.md](CHANGELOG.md) for release notes.
 - White-text button-links keep their color; dark saturated text (blue
   links, red errors) is lightened; pale saturated banners are darkened.
 - Sites tab: click a site name to toggle it. Import validates the file
-  and refreshes the whole popup. The toolbar badge now reflects schedule
+  and refreshes the whole popup. The toolbar icon state reflects schedule
   and already-dark skips truthfully.
 
 ## What's new in v2
@@ -99,7 +99,7 @@ See [CHANGELOG.md](CHANGELOG.md) for release notes.
 - **Schedule.** Optional active hours (e.g. 19:00–07:00); flips by itself.
 - **Custom CSS per site** in the popup (advanced).
 - **Export/import settings** as JSON.
-- **Toolbar badge** shows ON when the current site is themed.
+- **Toolbar icon** is bright when the current site is themed and dimmed when it is off (no text badge).
 - **Alt+Shift+A** toggles everywhere; Alt+Shift+D toggles the current site.
 - **Anti-flash:** reloads of themed sites paint dark immediately.
 

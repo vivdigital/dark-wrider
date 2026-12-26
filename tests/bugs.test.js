@@ -24,6 +24,7 @@ function flush() {
 function loadBackground({ activeTab, store = {}, sendMessageImpl = null } = {}) {
   const data = { ...store };
   const badges = [];
+  const icons = [];
   const writes = [];
   const tabs = new Map();
   if (activeTab) tabs.set(activeTab.id, activeTab);
@@ -44,7 +45,8 @@ function loadBackground({ activeTab, store = {}, sendMessageImpl = null } = {}) 
     commands: { onCommand },
     action: {
       async setBadgeText(arg) { badges.push({ type: "text", ...arg }); },
-      async setBadgeBackgroundColor(arg) { badges.push({ type: "color", ...arg }); }
+      async setBadgeBackgroundColor(arg) { badges.push({ type: "color", ...arg }); },
+      async setIcon(arg) { icons.push({ ...arg }); }
     },
     tabs: {
       async query() { return activeTab ? [activeTab] : []; },
@@ -87,7 +89,7 @@ function loadBackground({ activeTab, store = {}, sendMessageImpl = null } = {}) 
   vm.runInContext(read("background.js"), context, { filename: path.join(ROOT, "background.js") });
 
   return {
-    chrome, data, badges, writes, tabs,
+    chrome, data, badges, icons, writes, tabs,
     events: { onMessage, onActivated, onUpdated, onRemoved, onCommand, onChanged, onInstalled },
     setActiveTab(tab) {
       activeTab = tab;
@@ -96,15 +98,28 @@ function loadBackground({ activeTab, store = {}, sendMessageImpl = null } = {}) 
     lastBadge(tabId) {
       const texts = badges.filter(b => b.type === "text" && b.tabId === tabId);
       return texts.length ? texts[texts.length - 1].text : undefined;
+    },
+    // "on" / "off" from the last toolbar icon set for the tab, or undefined.
+    lastIcon(tabId) {
+      const calls = icons.filter(i => i.tabId === tabId);
+      if (!calls.length) return undefined;
+      const p = calls[calls.length - 1].path || {};
+      if (p[16] === "icons/icon16.png" && p[32] === "icons/icon32.png") return "on";
+      if (p[16] === "icons/icon16-off.png" && p[32] === "icons/icon32-off.png") return "off";
+      return JSON.stringify(p);
+    },
+    badgeTextsNeverShown() {
+      return badges.every(b => b.type !== "text" || b.text === "");
     }
   };
 }
 
 describe("background.js bug fixes", () => {
-  it("clears the badge and ignores toggle-site on restricted browser pages", async () => {
+  it("shows the dimmed icon with no badge text and ignores toggle-site on restricted browser pages", async () => {
     const bg = loadBackground({ activeTab: { id: 1, url: "chrome://extensions" } });
     await bg.events.onUpdated.fire(1, { status: "complete" }, { id: 1, url: "chrome://extensions" });
     await flush();
+    assert.equal(bg.lastIcon(1), "off");
     assert.equal(bg.lastBadge(1), "");
 
     await bg.events.onCommand.fire("toggle-site");
@@ -113,7 +128,7 @@ describe("background.js bug fixes", () => {
     assert.equal(bg.data["darkWrider:site:extensions"], undefined);
   });
 
-  it("preserves skipped-dark badge state across tabs.onUpdated complete", async () => {
+  it("keeps the dimmed icon on a skipped-dark page across tabs.onUpdated complete", async () => {
     const tab = { id: 2, url: "https://example.com/" };
     const bg = loadBackground({
       activeTab: tab,
@@ -121,6 +136,7 @@ describe("background.js bug fixes", () => {
     });
     await bg.events.onUpdated.fire(2, { status: "complete" }, tab);
     await flush();
+    assert.equal(bg.lastIcon(2), "off");
     assert.equal(bg.lastBadge(2), "");
   });
 
@@ -130,6 +146,7 @@ describe("background.js bug fixes", () => {
     await bg.events.onMessage.fire({ type: "dw-state", active: false }, { tab });
     await bg.events.onUpdated.fire(3, { status: "complete" }, tab);
     await flush();
+    assert.equal(bg.lastIcon(3), "off");
     assert.equal(bg.lastBadge(3), "");
 
     // Navigating to a new URL invalidates the cached state.
@@ -138,10 +155,12 @@ describe("background.js bug fixes", () => {
     await bg.events.onUpdated.fire(3, { url: nextTab.url }, nextTab);
     await bg.events.onUpdated.fire(3, { status: "complete" }, nextTab);
     await flush();
-    assert.equal(bg.lastBadge(3), "ON");
+    assert.equal(bg.lastIcon(3), "on");
+    assert.equal(bg.lastBadge(3), "");
+    assert.ok(bg.badgeTextsNeverShown());
   });
 
-  it("asks the live content script on storage change so a skipped-dark page never flashes ON", async () => {
+  it("asks the live content script on storage change so a skipped-dark page never shows the bright icon", async () => {
     const tab = { id: 5, url: "https://dark.example.com/" };
     const asked = [];
     const bg = loadBackground({
@@ -159,14 +178,17 @@ describe("background.js bug fixes", () => {
     await flush();
     await flush();
     assert.deepEqual(asked, ["dw-get-state"]);
-    assert.equal(bg.badges.some(b => b.type === "text" && b.text === "ON"), false);
+    assert.equal(bg.icons.some(i => i.tabId === 5 && i.path[16] === "icons/icon16.png"), false);
+    assert.equal(bg.lastIcon(5), "off");
     assert.equal(bg.lastBadge(5), "");
 
     // Meta changes take the same live-first path.
     await bg.events.onChanged.fire({ "darkWrider:meta": { newValue: { globalEnabled: true } } }, "sync");
     await flush();
     await flush();
-    assert.equal(bg.badges.some(b => b.type === "text" && b.text === "ON"), false);
+    assert.equal(bg.icons.some(i => i.tabId === 5 && i.path[16] === "icons/icon16.png"), false);
+    assert.equal(bg.lastIcon(5), "off");
+    assert.ok(bg.badgeTextsNeverShown());
   });
 
   it("falls back to storage on storage change when the tab can't be reached", async () => {
@@ -181,6 +203,7 @@ describe("background.js bug fixes", () => {
     await bg.events.onChanged.fire({ "darkWrider:site:example.com": { newValue: { enabled: false } } }, "sync");
     await flush();
     await flush();
+    assert.equal(bg.lastIcon(6), "off");
     assert.equal(bg.lastBadge(6), "");
   });
 
@@ -190,6 +213,52 @@ describe("background.js bug fixes", () => {
     await bg.events.onChanged.fire({ "darkWrider:site:other.com": { newValue: {} } }, "sync");
     await flush();
     assert.equal(bg.badges.length, 0);
+    assert.equal(bg.icons.length, 0);
+  });
+
+  it("switches to the bright icon when the content script reports the page is themed, with empty badge text", async () => {
+    const tab = { id: 7, url: "https://example.com/" };
+    const bg = loadBackground({ activeTab: tab });
+    await bg.events.onMessage.fire({ type: "dw-state", active: true }, { tab });
+    await flush();
+    assert.equal(bg.lastIcon(7), "on");
+    assert.equal(JSON.stringify(bg.icons[bg.icons.length - 1].path), JSON.stringify({ 16: "icons/icon16.png", 32: "icons/icon32.png" }));
+
+    await bg.events.onMessage.fire({ type: "dw-state", active: false }, { tab });
+    await flush();
+    assert.equal(bg.lastIcon(7), "off");
+    assert.equal(JSON.stringify(bg.icons[bg.icons.length - 1].path), JSON.stringify({ 16: "icons/icon16-off.png", 32: "icons/icon32-off.png" }));
+    assert.ok(bg.badges.length > 0);
+    assert.ok(bg.badgeTextsNeverShown());
+    assert.equal(bg.badges.some(b => b.type === "color"), false);
+  });
+
+  it("falls back to storage for the icon state when the tab can't be reached", async () => {
+    const tab = { id: 8, url: "https://example.com/" };
+    const bg = loadBackground({
+      activeTab: tab,
+      store: {
+        "darkWrider:meta": { globalEnabled: true },
+        "darkWrider:site:example.com": { enabled: true, mode: "dynamic" }
+      }
+    });
+    await bg.events.onUpdated.fire(8, { status: "complete" }, tab);
+    await flush();
+    assert.equal(bg.lastIcon(8), "on");
+    assert.ok(bg.badgeTextsNeverShown());
+  });
+
+  it("clears any stale global badge text on install and ships the dimmed OFF icons", async () => {
+    const bg = loadBackground({});
+    await bg.events.onInstalled.fire({ reason: "update" });
+    await flush();
+    assert.ok(bg.badges.some(b => b.type === "text" && b.text === "" && b.tabId === undefined));
+    const manifest = JSON.parse(read("manifest.json"));
+    assert.equal(manifest.action.default_icon["16"], "icons/icon16.png");
+    assert.equal(manifest.action.default_icon["32"], "icons/icon32.png");
+    for (const rel of ["icons/icon16-off.png", "icons/icon32-off.png"]) {
+      assert.ok(fs.existsSync(path.join(ROOT, rel)), "missing " + rel);
+    }
   });
 });
 

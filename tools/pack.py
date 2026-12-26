@@ -18,6 +18,8 @@ INCLUDE = [
     "CHANGELOG.md",
     "icons/icon16.png",
     "icons/icon32.png",
+    "icons/icon16-off.png",
+    "icons/icon32-off.png",
     "icons/icon48.png",
     "icons/icon128.png",
 ]
