@@ -1,9 +1,16 @@
-// Dark Wrider popup v2.4.6 — slider saves are debounced so dragging a slider
+// Dark Wrider popup v2.4.8 — slider saves are debounced so dragging a slider
 // doesn't hammer storage (and the page) on every tick.
 const $ = id => document.getElementById(id);
 let state, hostname = "", settings, tabId = null;
 let saveTimer = null;
 let runtimeState = null;
+let cssDirty = false;
+
+function cancelPendingSave() {
+  if (!saveTimer) return;
+  clearTimeout(saveTimer);
+  saveTimer = null;
+}
 
 const SITE_NOTES = [
   [/youtube\.com$/, "YouTube has its own dark mode (profile menu → Appearance), so Dark Wrider starts off here."],
@@ -17,8 +24,8 @@ async function init() {
   state = await nrLoad();
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   tabId = tab && tab.id != null ? tab.id : null;
-  try { hostname = new URL(tab.url).hostname; } catch { hostname = ""; }
-  settings = nrSettingsFor(state, hostname || "example.com");
+  hostname = nrHostFromUrl(tab && tab.url);
+  settings = nrSettingsFor(state, hostname);
   await refreshRuntime();
   refreshUI();
   bind();
@@ -29,7 +36,7 @@ async function refreshRuntime() {
   runtimeState = null;
   if (tabId == null) return;
   try {
-    runtimeState = await chrome.tabs.sendMessage(tabId, { type: "nw-get-state" });
+    runtimeState = await chrome.tabs.sendMessage(tabId, { type: "dw-get-state" });
   } catch {
     runtimeState = null;
   }
@@ -44,7 +51,9 @@ function refreshUI() {
   $("schedule-enabled").checked = state.schedule.enabled;
   $("schedule-start").value = state.schedule.start;
   $("schedule-end").value = state.schedule.end;
-  $("custom-css").value = settings.customCss || "";
+  if (!cssDirty && document.activeElement !== $("custom-css")) {
+    $("custom-css").value = settings.customCss || "";
+  }
   const note = SITE_NOTES.find(([re]) => re.test(hostname));
   $("site-note").hidden = !note;
   if (note) $("site-note").textContent = note[1];
@@ -70,7 +79,11 @@ function renderControls() {
     $(key).value = settings[key];
     $(key + "-out").textContent = settings[key] + "%";
   }
-  $("controls").classList.toggle("disabled", !settings.enabled || !state.globalEnabled);
+  const controlsDisabled = !hostname || !settings.enabled || !state.globalEnabled;
+  $("controls").classList.toggle("disabled", controlsDisabled);
+  document.querySelectorAll("#controls button, #controls input, #controls textarea").forEach(el => {
+    el.disabled = !hostname;
+  });
 }
 
 function renderSiteList() {
@@ -90,6 +103,7 @@ function renderSiteList() {
     name.className = "host"; name.textContent = host;
     name.title = "Toggle Dark Wrider for " + host;
     name.onclick = async () => {
+      if (host === hostname) cancelPendingSave();
       state.sites[host] = { ...nrSettingsFor(state, host), enabled: !state.sites[host].enabled };
       if (host === hostname) { settings = { ...state.sites[host] }; refreshUI(); }
       await nrSaveSite(host, state.sites[host]).catch(() => showNote("Couldn't save — Chrome sync rejected it (custom CSS too large?)."));
@@ -98,6 +112,7 @@ function renderSiteList() {
     const remove = document.createElement("button");
     remove.textContent = "✕"; remove.title = "Forget settings for " + host;
     remove.onclick = async () => {
+      if (host === hostname) { cancelPendingSave(); cssDirty = false; }
       delete state.sites[host];
       if (host === hostname) { settings = nrSettingsFor(state, hostname); refreshUI(); }
       await nrRemoveSite(host);
@@ -108,18 +123,19 @@ function renderSiteList() {
   }
 }
 
-function saveSite(immediate) {
+function saveSite(immediate, onSaved) {
   if (!hostname) return;
   state.sites[hostname] = { ...settings };
   const snapshot = { ...settings };
   const doSave = () => nrSaveSite(hostname, snapshot)
     .then(async () => {
+      if (onSaved) onSaved();
       await refreshRuntime();
       refreshUI();
     })
     .catch(() => showNote("Couldn't save — Chrome sync rejected it (custom CSS too large?)."));
-  if (immediate) { clearTimeout(saveTimer); saveTimer = null; doSave(); return; }
-  clearTimeout(saveTimer);
+  if (immediate) { cancelPendingSave(); doSave(); return; }
+  cancelPendingSave();
   saveTimer = setTimeout(doSave, 300);
 }
 
@@ -134,8 +150,19 @@ function bind() {
       saveSite(false); // debounced; content script just swaps sheet text
     };
   }
-  $("save-css").onclick = () => { settings.customCss = $("custom-css").value; saveSite(true); };
+  $("custom-css").oninput = () => { cssDirty = true; };
+  $("save-css").onclick = () => {
+    if (!hostname) return;
+    const nextCss = $("custom-css").value;
+    settings.customCss = nextCss;
+    saveSite(true, () => {
+      if ($("custom-css").value === nextCss) cssDirty = false;
+    });
+  };
   $("reset-site").onclick = async () => {
+    if (!hostname) return;
+    cancelPendingSave();
+    cssDirty = false;
     delete state.sites[hostname];
     settings = nrSettingsFor(state, hostname);
     await nrRemoveSite(hostname);
@@ -145,6 +172,7 @@ function bind() {
     refreshUI();
   };
   $("apply-all").onclick = async () => {
+    if (!hostname) return;
     state.defaults = { ...settings, enabled: true, customCss: "" };
     await nrPatchMeta({ defaults: state.defaults });
   };
@@ -188,64 +216,34 @@ function bind() {
     const file = e.target.files[0];
     e.target.value = "";
     if (!file) return;
+    let parsed;
     try {
-      const parsed = JSON.parse(await file.text());
-      const clean = normalizeImported(parsed);
-      if (!clean) { showNote("That file doesn't look like Dark Wrider settings."); return; }
+      parsed = JSON.parse(await file.text());
+    } catch {
+      showNote("Couldn't import that file — it isn't valid settings JSON.");
+      return;
+    }
+    const { state: clean, error } = nrNormalizeImported(parsed);
+    if (!clean) { showNote(error); return; }
+    try {
+      cancelPendingSave();
+      cssDirty = false;
+      await nrReplaceAll(clean);
       state = clean;
-      await nrReplaceAll(state);
-      settings = nrSettingsFor(state, hostname || "example.com");
+      settings = nrSettingsFor(state, hostname);
       await refreshRuntime();
       refreshUI();
       showNote("Settings imported.");
-    } catch { showNote("Couldn't import that file — it isn't valid settings JSON."); }
+    } catch {
+      showNote("Couldn't save imported settings — Chrome sync rejected them (storage quota exceeded?).");
+    }
   };
 
   window.addEventListener("pagehide", () => {
     if (!saveTimer) return;
-    clearTimeout(saveTimer);
-    saveTimer = null;
+    cancelPendingSave();
     if (hostname) nrSaveSite(hostname, { ...settings }).catch(() => {});
   });
-}
-
-// Validate an imported settings file instead of trusting its shape:
-// clamp sliders, check enums/times, drop anything unrecognizable.
-function normalizeImported(parsed) {
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
-  if (!parsed.sites || typeof parsed.sites !== "object" || Array.isArray(parsed.sites)) return null;
-  const num = (v, lo, hi, fallback) =>
-    typeof v === "number" && isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fallback;
-  const cleanSite = s => {
-    if (!s || typeof s !== "object") return null;
-    return {
-      enabled: s.enabled !== false,
-      mode: s.mode === "filter" ? "filter" : "dynamic",
-      brightness: num(s.brightness, 50, 150, 100),
-      contrast: num(s.contrast, 50, 150, 100),
-      sepia: num(s.sepia, 0, 100, 0),
-      grayscale: num(s.grayscale, 0, 100, 0),
-      customCss: typeof s.customCss === "string" ? s.customCss : ""
-    };
-  };
-  const sites = {};
-  for (const [host, s] of Object.entries(parsed.sites)) {
-    const clean = cleanSite(s);
-    if (clean && /^[a-z0-9.-]+$/i.test(host)) sites[host.toLowerCase()] = clean;
-  }
-  const time = v => (typeof v === "string" && /^\d{2}:\d{2}$/.test(v) ? v : null);
-  const sch = parsed.schedule && typeof parsed.schedule === "object" ? parsed.schedule : {};
-  return {
-    globalEnabled: parsed.globalEnabled !== false,
-    autoSkipDark: parsed.autoSkipDark !== false,
-    schedule: {
-      enabled: sch.enabled === true,
-      start: time(sch.start) || "19:00",
-      end: time(sch.end) || "07:00"
-    },
-    defaults: cleanSite(parsed.defaults) || { ...NR_DEFAULTS.defaults },
-    sites
-  };
 }
 
 init();

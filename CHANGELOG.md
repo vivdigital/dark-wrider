@@ -7,6 +7,22 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Restricted browser internal pages (`chrome://`, `edge://`, `chrome-extension://`, `about:blank`, `file://`, and Chrome Web Store URLs) are no longer treated as themeable hostnames in `background.js` and `popup.js` via shared `nrHostFromUrl()`.
+- `background.js` now queries/caches content-script state (`dw-get-state` / `dw-state`) so `tabs.onUpdated` `status: "complete"` does not overwrite a skipped-already-dark badge back to **ON**, ignores unrelated `storage.onChanged` host updates, and wraps command handlers against storage errors.
+- `content.js` tracks `appliedOnce` so a late `chrome.storage.local` anti-flash read cannot inject a black background after `apply()` already disabled theming, skips pre-style injection in Filter-mode iframes, and only writes the flash flag from the top frame.
+- `popup.js` cancels pending debounced slider saves on reset, site removal/toggle, and import so a stale timer cannot overwrite those actions.
+- `popup.js` preserves unsaved Custom CSS drafts across slider saves and rejected CSS saves (`cssDirty` only clears after save succeeds).
+- `popup.js` disables `#controls` and its inner inputs/buttons on non-themeable pages, preventing accidental global default mutation or empty-host removal.
+- Import validation (`nrNormalizeImported` in `shared.js`) now rejects invalid schedule times (such as `25:99`) and malformed hostnames, checks Chrome `storage.sync`'s 8 KB per-item quota before writing, and separates JSON syntax errors from sync quota errors.
+
+### Changed
+
+- Renamed remaining active Night Wrider identifiers to Dark Wrider: storage keys (`darkWrider:meta`, `darkWrider:site:<host>`), runtime messages (`dw-state`, `dw-get-state`), DOM markers (`data-dw-fixed`, `data-dw-chrome`, `.dw-photo-bg`), and the CI env var (`DW_REQUIRE_BROWSER`).
+- Added automatic one-time migration (`nrMigrateLegacyStorage()`) and a read fallback in `nrLoadForHost()` so existing `nightWrider:*` user settings carry over safely without overwriting newer `darkWrider:*` entries.
+- Added unit tests in `tests/bugs.test.js` and `tests/shared.test.js` covering `background.js`, `content.js` anti-flash races, `popup.js` races/guards, `nrHostFromUrl()`, `nrNormalizeImported()`, and legacy storage migration.
+
 ## [2.4.8] - 2026-12-26
 
 ### Changed

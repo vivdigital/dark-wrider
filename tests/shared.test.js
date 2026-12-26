@@ -96,14 +96,14 @@ describe("storage writes", () => {
 
   beforeEach(() => {
     env = mockChrome({
-      "nightWrider:meta": {
+      "darkWrider:meta": {
         globalEnabled: true,
         autoSkipDark: true,
         schedule: { enabled: false, start: "19:00", end: "07:00" },
         defaults: { enabled: true, mode: "dynamic", brightness: 100, contrast: 100, sepia: 0, grayscale: 0, customCss: "" }
       },
-      "nightWrider:site:example.com": { enabled: true, mode: "dynamic", brightness: 100, contrast: 100, sepia: 0, grayscale: 0, customCss: "" },
-      "nightWrider:site:other.com": { enabled: false, mode: "filter", brightness: 100, contrast: 100, sepia: 0, grayscale: 0, customCss: "" }
+      "darkWrider:site:example.com": { enabled: true, mode: "dynamic", brightness: 100, contrast: 100, sepia: 0, grayscale: 0, customCss: "" },
+      "darkWrider:site:other.com": { enabled: false, mode: "filter", brightness: 100, contrast: 100, sepia: 0, grayscale: 0, customCss: "" }
     });
     shared = loadShared(env.chrome);
   });
@@ -113,28 +113,127 @@ describe("storage writes", () => {
     state.sites["example.com"] = { ...state.sites["example.com"], brightness: 90 };
     await shared.nrSave(state);
     assert.equal(env.writes.length, 1);
-    assert.deepEqual(env.writes[0].keys, ["nightWrider:site:example.com"]);
-    assert.equal(env.store["nightWrider:site:other.com"].mode, "filter");
+    assert.deepEqual(env.writes[0].keys, ["darkWrider:site:example.com"]);
+    assert.equal(env.store["darkWrider:site:other.com"].mode, "filter");
   });
 
   it("nrSaveSite does not rewrite unrelated site or meta keys", async () => {
     await shared.nrSaveSite("example.com", {
       enabled: true, mode: "dynamic", brightness: 80, contrast: 100, sepia: 0, grayscale: 0, customCss: ""
     });
-    assert.deepEqual(env.writes[0].keys, ["nightWrider:site:example.com"]);
-    assert.equal(env.store["nightWrider:meta"].globalEnabled, true);
+    assert.deepEqual(env.writes[0].keys, ["darkWrider:site:example.com"]);
+    assert.equal(env.store["darkWrider:meta"].globalEnabled, true);
   });
 
   it("nrPatchMeta updates one field without dropping the rest", async () => {
     await shared.nrPatchMeta({ globalEnabled: false });
-    assert.equal(env.store["nightWrider:meta"].globalEnabled, false);
-    assert.equal(env.store["nightWrider:meta"].autoSkipDark, true);
-    assert.equal(env.store["nightWrider:site:example.com"].enabled, true);
+    assert.equal(env.store["darkWrider:meta"].globalEnabled, false);
+    assert.equal(env.store["darkWrider:meta"].autoSkipDark, true);
+    assert.equal(env.store["darkWrider:site:example.com"].enabled, true);
   });
 
   it("nrRemoveSite deletes only that host", async () => {
     await shared.nrRemoveSite("other.com");
-    assert.equal(env.store["nightWrider:site:other.com"], undefined);
-    assert.equal(env.store["nightWrider:site:example.com"].enabled, true);
+    assert.equal(env.store["darkWrider:site:other.com"], undefined);
+    assert.equal(env.store["darkWrider:site:example.com"].enabled, true);
+  });
+});
+
+describe("nrHostFromUrl", () => {
+  const { nrHostFromUrl } = loadShared();
+
+  it("extracts lowercased hostnames from http and https URLs", () => {
+    assert.equal(nrHostFromUrl("https://Example.COM/path"), "example.com");
+    assert.equal(nrHostFromUrl("http://localhost:3000/app"), "localhost");
+    assert.equal(nrHostFromUrl("https://docs.google.com/spreadsheets/d/1"), "docs.google.com");
+  });
+
+  it("rejects browser internal, extension, file, and Web Store URLs", () => {
+    for (const url of [
+      "chrome://extensions",
+      "chrome://settings",
+      "edge://newtab",
+      "chrome-extension://abcdef/popup.html",
+      "about:blank",
+      "file:///tmp/test.html",
+      "https://chromewebstore.google.com/detail/dark-wrider/abc",
+      "https://chrome.google.com/webstore/detail/abc",
+      "not a url",
+      ""
+    ]) {
+      assert.equal(nrHostFromUrl(url), "", url);
+    }
+  });
+});
+
+describe("nrNormalizeImported", () => {
+  const { nrNormalizeImported, NR_SYNC_ITEM_LIMIT } = loadShared();
+
+  it("validates shape, clamps sliders, normalizes hosts, and rejects invalid times", () => {
+    const res = nrNormalizeImported({
+      globalEnabled: true,
+      autoSkipDark: false,
+      schedule: { enabled: true, start: "25:99", end: "06:30" },
+      defaults: { enabled: true, mode: "filter", brightness: 999, contrast: 10, sepia: -5, grayscale: 200, customCss: "" },
+      sites: {
+        "Example.COM": { enabled: false, mode: "filter", brightness: 80, contrast: 110, sepia: 10, grayscale: 5, customCss: "body{}" },
+        "localhost": { enabled: true, mode: "dynamic" },
+        "..": { enabled: true },
+        ".bad.com": { enabled: true },
+        "-bad.com": { enabled: true }
+      }
+    });
+    assert.equal(res.error, null);
+    assert.equal(res.state.schedule.start, "19:00");
+    assert.equal(res.state.schedule.end, "06:30");
+    assert.equal(res.state.defaults.brightness, 150);
+    assert.equal(res.state.defaults.contrast, 50);
+    assert.equal(res.state.defaults.sepia, 0);
+    assert.equal(res.state.defaults.grayscale, 100);
+    assert.deepEqual(Object.keys(res.state.sites).sort(), ["example.com", "localhost"]);
+  });
+
+  it("rejects non-object shapes and oversized per-site custom CSS", () => {
+    assert.match(nrNormalizeImported(null).error, /doesn't look like/);
+    assert.match(nrNormalizeImported({ sites: [] }).error, /doesn't look like/);
+    const big = nrNormalizeImported({
+      sites: { "example.com": { enabled: true, customCss: "a".repeat(NR_SYNC_ITEM_LIMIT) } }
+    });
+    assert.equal(big.state, null);
+    assert.match(big.error, /8 KB limit/);
+  });
+});
+
+describe("legacy storage migration", () => {
+  it("migrates nightWrider:* keys to darkWrider:* without overwriting newer values", async () => {
+    const env = mockChrome({
+      "nightWrider:meta": { globalEnabled: false, autoSkipDark: true },
+      "nightWrider:site:old.example.com": { enabled: false, mode: "filter", brightness: 90, contrast: 100, sepia: 0, grayscale: 0, customCss: "" },
+      "nightWrider:site:both.example.com": { enabled: false, mode: "filter", brightness: 80, contrast: 100, sepia: 0, grayscale: 0, customCss: "" },
+      "darkWrider:site:both.example.com": { enabled: true, mode: "dynamic", brightness: 100, contrast: 100, sepia: 0, grayscale: 0, customCss: "" }
+    });
+    const shared = loadShared(env.chrome);
+    const state = await shared.nrLoad();
+
+    assert.equal(state.globalEnabled, false);
+    assert.equal(state.sites["old.example.com"].mode, "filter");
+    assert.equal(state.sites["both.example.com"].mode, "dynamic");
+    assert.equal(env.store["nightWrider:meta"], undefined);
+    assert.equal(env.store["nightWrider:site:old.example.com"], undefined);
+    assert.equal(env.store["nightWrider:site:both.example.com"], undefined);
+    assert.equal(env.store["darkWrider:site:old.example.com"].mode, "filter");
+  });
+
+  it("falls back to legacy keys in nrLoadForHost before migration completes", async () => {
+    const env = mockChrome({
+      "nightWrider:meta": { globalEnabled: false },
+      "nightWrider:site:example.com": { enabled: true, mode: "filter", brightness: 95, contrast: 100, sepia: 0, grayscale: 0, customCss: "" }
+    });
+    const shared = loadShared(env.chrome);
+    const state = await shared.nrLoadForHost("example.com");
+
+    assert.equal(state.globalEnabled, false);
+    assert.equal(state.sites["example.com"].mode, "filter");
+    assert.equal(state.sites["example.com"].brightness, 95);
   });
 });

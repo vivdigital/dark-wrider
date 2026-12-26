@@ -33,12 +33,43 @@ Every change must follow the Wrider Family Style Guide:
 
 ## Current Spec
 
-_No current spec recorded. Add the active spec here, or link the Spec Handoff issue._
+Bug-fix & legacy rename PR on branch `fix/bug-fixes-2-4-8` (awaiting Forge review/merge):
+
+- Shared `nrHostFromUrl()`, `nrUtf8Bytes()`, `nrNormalizeImported()`, and `nrMigrateLegacyStorage()` in `shared.js`.
+- Restricted URL handling and truthful badge caching/querying in `background.js`.
+- Anti-flash race fix (`appliedOnce`) and Filter-mode iframe flash guard in `content.js`.
+- Reset/import/toggle debounce cancellation, dirty Custom CSS preservation, disabled `#controls` on restricted pages, and separate JSON vs sync-quota import errors in `popup.js`.
+- Renamed remaining active Night Wrider identifiers to Dark Wrider (`darkWrider:*` storage keys with automatic one-time migration from `nightWrider:*`, `dw-*` messages/DOM markers, and `DW_REQUIRE_BROWSER`).
 
 ## UX Notes
 
-_No UX notes recorded._
+For **Muse** (UX & spec follow-ups from the v2.4.8 evaluation):
+
+- **Action feedback:** **Use as default everywhere** and **Apply CSS** currently show no confirmation state; `showNote()` also overwrites the active site hint in `#site-note`. Consider a lightweight transient toast/status line.
+- **Already-dark override discoverability:** When `#site-status` reads `"Left alone (already dark)"`, consider a one-click **Darken anyway** action instead of requiring users to toggle off and back on.
+- **Keyboard focus & ARIA:** `.switch input` hides native focus outlines (`opacity: 0; width: 0; height: 0`); add `.switch input:focus-visible + .track` (plus `:focus-visible` outlines on custom checkboxes/sliders/buttons), `role="tablist"`/`role="tab"`/`aria-selected`/`role="tabpanel"` on tabs, and `aria-label` on `#site-enabled` and site-list delete buttons.
+- **Sites tab & Custom CSS polish:** Show a subtle `Dynamic`/`Filter` badge and CSS indicator per host in **Sites**, and add a live byte counter against Chrome sync's 8,192-byte per-item cap under the Custom CSS textarea.
+- **Hyperlink styling trade-off:** `a:any-link, a:any-link *` forces all descendants inside links to pure `#ffffff` (or `#000000` before invert). Consider narrowing for nested muted captions, status badges, or bright saturated button-links.
 
 ## Open Items
 
-_No open items recorded._
+Prioritized follow-up PRs for **Muse** (spec) and **Forge** (dev/merge/publish):
+
+### Performance PR
+- [ ] Scope `content.js` attribute `MutationObserver` (currently clears `scanned` and re-queues the entire subtree on `class`/`style` changes, contradicting the top header comment).
+- [ ] Track scanned nodes with a `WeakSet`, chunk via `scheduleIdle`, and avoid full-DOM `querySelectorAll("*")` rescans in Filter-mode `startChromeNeutralize()`.
+- [ ] Prune detached nodes from `hoverFixed` (`Map`), handle `TH` alongside `TD` in `onHoverOut`, and skip re-enqueueing inside `stopHoverWatch()`.
+- [ ] Reset `counted` (`WeakSet`) in `clearDynamic()` so `MAX_FIX` continues to cap re-fixes after toggling off/on.
+- [ ] Preserve `@media`/`@supports`/`@layer` conditions and use paren/quote-aware selector splitting in `collectHoverRules()`.
+- [ ] Traverse open `shadowRoot` before the `MAX_FIX` early return and support observing dynamic changes inside open shadow roots.
+- [ ] Support modern CSS Color 4 syntax (`rgb(255 255 255 / 0.9)`, `oklch(...)`) in `parseRGB()` / `hoverOverrides`.
+
+### UX & Tooling PR
+- [ ] Sync `tools/make_icons.py` with `icons/icon.svg` (currently `make_icons.py` still generates the old nose-only 9-LED icon, and CI runs `make_icons.py && git checkout -- icons`). Align SVG LED count/palette with `SPEC.md` if desired.
+- [ ] Remove the 400ms `setInterval(paintAll, 400)` polling loop in `popup.js` by calling `paintAll()` directly from `renderControls()`.
+- [ ] Replace `setInterval` schedule checks with `chrome.alarms` at the exact next start/end boundary in `background.js` so transitions happen on the minute.
+- [ ] Include `schemaVersion` and `exportedAt` in exported settings JSON and delay `URL.revokeObjectURL()` briefly.
+- [ ] Refactor brittle source-substring assertions in `tests/extension.test.js`, `tests/style.test.js`, and `tests/final-style.test.js` into behavior checks where practical, and add browser tests for `pageIsAlreadyDark()`, iframe inheritance, and Shadow DOM.
+- [ ] Make `nrSame()` in `shared.js` key-order independent to avoid redundant sync writes.
+- [ ] Optional follow-up refactor: rename remaining internal `nr*` / `NR_*` JS identifiers in `shared.js` (and remove `NR_LEGACY_*` migration helpers in a future major version once users have upgraded past v2.4.x).
+- [ ] Fix minor `CHANGELOG.md` typo in `[2.4.5]` (``Grok `ot`` -> `Grok Bot`).
