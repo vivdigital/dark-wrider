@@ -7,6 +7,14 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.4.8] - 2026-12-26
+
+### Changed
+
+- Renamed the extension from Night Wrider to Dark Wrider, with the new Dark Wrider icon set.
+- Applied the finalized Wrider Family Style Guide: italic bold Wrider wordmark, cool crimson 9-LED Wrider Scanner, Neutral Obsidian surfaces, Machined Soft-Square controls, and muted crimson buttons.
+- Existing settings carry over unchanged.
+
 ## [2.4.7] - 2026-12-24
 
 ### Changed
