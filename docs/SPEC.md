@@ -33,7 +33,11 @@ Every change must follow the Wrider Family Style Guide:
 
 ## Current Spec
 
-**v2.4.10** — retail product image blend fix (branch `fix/retail-image-blend-mode`):
+**v2.4.11** — full-bleed toolbar icons and icon-state indicator:
+
+- icons/icon16.png and icons/icon32.png are Lumen's full-bleed toolbar icons; icons/icon16-off.png and icons/icon32-off.png are the dimmed OFF pair. icons/icon48.png and icons/icon128.png are unchanged.
+- background.js no longer sets the "ON" badge text. It keeps the badge text empty and calls chrome.action.setIcon() with the bright icon when the current tab is themed and the dimmed icon when it is off, using the same live-state query, cache, and storage fallback as before. Stale badge text is cleared on install/update.
+- Previous: **v2.4.10** — retail product image blend fix (branch `fix/retail-image-blend-mode`):
 
 - Dynamic mode keeps product photos bright on retail sites that use `mix-blend-mode: multiply` / `darken` / `color-burn`: the Dynamic stylesheet resets media (`img`, `picture`, `canvas`, `video`, `svg`) to `mix-blend-mode: normal`, and the Dynamic scan neutralises inline `!important` media blend modes, wrapper-level blend modes around photos, and `background-blend-mode` on photo backgrounds. Overrides restore on disable.
 - Previous: **v2.4.9** — bug fixes & legacy rename (branch `fix/bug-fixes-2-4-8`, PR #11):

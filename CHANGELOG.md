@@ -5,6 +5,13 @@ All notable changes to Dark Wrider are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/).
 
+## [2.4.11] - 2026-12-26
+
+### Changed
+
+- New full-bleed 16px and 32px toolbar icons from Lumen, so the moon and Wrider Scanner bar read clearly on dark and light Chrome toolbars. The 48px and 128px dark-tile badges are unchanged.
+- The toolbar "ON" text badge is gone. The toolbar icon now shows the bright icon when the current site is themed and a dimmed icon when it is off (site disabled, outside the schedule, skipped as already dark, or a restricted browser page), with the badge text always empty so nothing covers the icon. The existing live-state query and cache still decide which icon is shown, and any stale badge text is cleared on install or update.
+
 ## [2.4.10] - 2026-12-26
 
 ### Fixed

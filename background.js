@@ -1,7 +1,8 @@
-// Dark Wrider background: shortcuts, first-run defaults, toolbar badge.
+// Dark Wrider background: shortcuts, first-run defaults, toolbar icon state.
 importScripts("shared.js");
 
 chrome.runtime.onInstalled.addListener(async () => {
+  await chrome.action.setBadgeText({ text: "" }).catch(() => {});
   await nrMigrateLegacyStorage().catch(() => {});
   const stored = await chrome.storage.sync.get(NR_META_KEY);
   if (!stored[NR_META_KEY]) await nrPatchMeta(nrMetaPayload(NR_DEFAULTS));
@@ -28,16 +29,21 @@ chrome.commands.onCommand.addListener(async (command) => {
   } catch { /* sync quota or transient storage error */ }
 });
 
-// Badge shows ON when the current tab's site is themed. The content
+// The toolbar icon shows whether the current tab's site is themed: the
+// bright icon when it is active, the dimmed icon when it is off. The
+// badge text always stays empty so nothing covers the icon. The content
 // script reports the real state (it knows about schedule and
 // already-dark skips); we cache and query it before falling back to
-// storage so tab updates don't overwrite a skipped-dark badge with ON.
+// storage so tab updates don't show the bright icon on a skipped-dark page.
+const ACTIVE_ICON_PATHS = { 16: "icons/icon16.png", 32: "icons/icon32.png" };
+const INACTIVE_ICON_PATHS = { 16: "icons/icon16-off.png", 32: "icons/icon32-off.png" };
+
 const tabStates = new Map();
 
 async function setBadge(tabId, on) {
   try {
-    await chrome.action.setBadgeText({ tabId, text: on ? "ON" : "" });
-    if (on) await chrome.action.setBadgeBackgroundColor({ tabId, color: "#ff3131" });
+    await chrome.action.setBadgeText({ tabId, text: "" });
+    await chrome.action.setIcon({ tabId, path: on ? ACTIVE_ICON_PATHS : INACTIVE_ICON_PATHS });
   } catch { /* internal page */ }
 }
 async function updateBadge(tabId, url, { preferStorage = false } = {}) {
@@ -96,6 +102,6 @@ chrome.storage.onChanged.addListener(async (changes, area) => {
   if (!found.hostname) { await setBadge(found.tab.id, false); return; }
   if (!changes[NR_META_KEY] && !changes[NR_SITE_PREFIX + found.hostname]) return;
   // Ask the live content script first (storage is only a fallback when the
-  // tab can't be reached), so a page skipped as already dark never flashes ON.
+  // tab can't be reached), so a page skipped as already dark never flashes the bright icon.
   updateBadge(found.tab.id, found.tab.url);
 });

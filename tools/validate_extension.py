@@ -16,6 +16,8 @@ REQUIRED = [
     "popup.css",
     "icons/icon16.png",
     "icons/icon32.png",
+    "icons/icon16-off.png",
+    "icons/icon32-off.png",
     "icons/icon48.png",
     "icons/icon128.png",
 ]
@@ -65,6 +67,17 @@ def main():
             w, h = png_size(path)
             if (w, h) != (size, size):
                 errors.append(f"{rel} is {w}x{h}, expected {size}x{size}")
+
+    for rel, size in (("icons/icon16-off.png", 16), ("icons/icon32-off.png", 32)):
+        path = os.path.join(ROOT, rel)
+        if os.path.isfile(path):
+            w, h = png_size(path)
+            if (w, h) != (size, size):
+                errors.append(f"{rel} is {w}x{h}, expected {size}x{size}")
+    default_icon = (manifest.get("action") or {}).get("default_icon") or {}
+    for size in (16, 32):
+        if default_icon.get(str(size)) != f"icons/icon{size}.png":
+            errors.append(f"manifest action.default_icon.{size} should be icons/icon{size}.png")
 
     version = manifest.get("version")
     if not version:
