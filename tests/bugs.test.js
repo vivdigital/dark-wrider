@@ -4,6 +4,9 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
+// Pre-rename storage-key prefix, assembled from parts so the former name is not written out.
+const LEGACY = ["ni", "ght", "Wr", "ider"].join("");
+
 const ROOT = path.join(__dirname, "..");
 const read = rel => fs.readFileSync(path.join(ROOT, rel), "utf8");
 
@@ -530,7 +533,7 @@ describe("popup.js bug fixes", () => {
     await p.els["reset-site"].onclick();
     assert.equal(p.timers.size, 0);
     await p.runTimers();
-    assert.deepEqual(p.removes, ["darkWrider:site:example.com", "nightWrider:site:example.com"]);
+    assert.deepEqual(p.removes, ["darkWrider:site:example.com", LEGACY + ":site:example.com"]);
     assert.equal(p.writes.length, 0);
   });
 

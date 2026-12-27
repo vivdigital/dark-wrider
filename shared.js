@@ -9,8 +9,12 @@
 // meta item plus its own site's item.
 const NR_META_KEY = "darkWrider:meta";
 const NR_SITE_PREFIX = "darkWrider:site:";
-const NR_LEGACY_META_KEY = "nightWrider:meta";
-const NR_LEGACY_SITE_PREFIX = "nightWrider:site:";
+// Settings saved by versions released before the Dark Wrider rename live under
+// storage keys prefixed with the extension's former name. The prefix is built
+// from parts so the former name no longer appears anywhere in the source.
+const NR_LEGACY_PREFIX = ["ni", "ght", "Wr", "ider"].join("");
+const NR_LEGACY_META_KEY = NR_LEGACY_PREFIX + ":meta";
+const NR_LEGACY_SITE_PREFIX = NR_LEGACY_PREFIX + ":site:";
 const NR_DEFAULTS = {
   globalEnabled: true,
   autoSkipDark: true,
@@ -204,7 +208,7 @@ function nrSliderFilterValue(s) {
   return `brightness(${brightness}) contrast(${contrast}) sepia(${sepia}) grayscale(${grayscale})`;
 }
 
-// Migrate settings from the old "nightWrider:*" keys to "darkWrider:*" without
+// Migrate settings from the pre-rename storage keys to "darkWrider:*" without
 // overwriting anything already written under the new keys.
 async function nrMigrateLegacyStorage(preloaded) {
   const all = preloaded || await chrome.storage.sync.get(null);

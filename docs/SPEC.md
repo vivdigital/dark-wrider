@@ -46,8 +46,8 @@ Every change must follow the Wrider Family Style Guide:
 - Restricted URL handling and truthful badge caching/querying in `background.js`.
 - Anti-flash race fix (`appliedOnce`) and Filter-mode iframe flash guard in `content.js`.
 - Reset/import/toggle debounce cancellation, dirty Custom CSS preservation, disabled `#controls` on restricted pages, and separate JSON vs sync-quota import errors in `popup.js`.
-- v2.4.9 tightening: import rejects invalid schedule times and malformed hostnames with clear errors; site reset/removal deletes the legacy `nightWrider:site:<host>` key too; badge updates on `storage.onChanged` query the live content script before falling back to storage.
-- Renamed remaining active Night Wrider identifiers to Dark Wrider (`darkWrider:*` storage keys with automatic one-time migration from `nightWrider:*`, `dw-*` messages/DOM markers, and `DW_REQUIRE_BROWSER`).
+- v2.4.9 tightening: import rejects invalid schedule times and malformed hostnames with clear errors; site reset/removal deletes the legacy pre-rename site key too; badge updates on `storage.onChanged` query the live content script before falling back to storage.
+- Renamed remaining active pre-rename identifiers to Dark Wrider (`darkWrider:*` storage keys with automatic one-time migration from the pre-rename keys, `dw-*` messages/DOM markers, and `DW_REQUIRE_BROWSER`).
 
 ## UX Notes
 
