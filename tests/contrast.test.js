@@ -31,7 +31,7 @@ describe("contrast fixes (source)", () => {
 
   it("never attaches an SVG url(#...) filter or injects an SVG filter (Sheets chrome regression)", () => {
     assert.doesNotMatch(content, /url\(\s*["']?#/);
-    assert.doesNotMatch(content, /night-wrider-charcoal/);
+    assert.doesNotMatch(content, new RegExp(["ni", "ght", "-wrider", "-charcoal"].join("")));
     assert.doesNotMatch(content, /createElementNS/);
   });
 
