@@ -12,6 +12,7 @@ INCLUDE = [
     "shared.js",
     "popup.html",
     "popup.js",
+    "review-prompt.js",
     "popup.css",
     "README.md",
     "LICENSE",

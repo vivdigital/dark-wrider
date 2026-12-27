@@ -5,6 +5,12 @@ All notable changes to Dark Wrider are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/).
 
+## [2.4.14] - 2026-12-27
+
+### Added
+
+- Added a gentle, optional review invitation at the bottom of the popup: "Enjoying Dark Wrider? Help others find it" with a muted crimson Rate button (opens the Chrome Web Store reviews page in a new tab) and a dismiss button. It appears only after at least 3 days and 5 uses, never on first launch, never blocks any feature, and never appears again once dismissed or once Rate is clicked. No new permissions; the counts stay in local storage. The Rate link uses this install's Chrome Web Store ID, falling back to Dark Wrider's published listing.
+
 ## [2.4.13] - 2026-12-27
 
 ### Changed
