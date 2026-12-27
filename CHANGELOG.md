@@ -5,6 +5,12 @@ All notable changes to Dark Wrider are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/).
 
+## [2.4.13] - 2026-12-27
+
+### Changed
+
+- Removed every remaining trace of the extension's former name from the source, tests, changelog, and docs. Settings saved by earlier versions still migrate automatically: the legacy storage-key prefix is now assembled at runtime instead of being written out, so existing users keep their settings.
+
 ## [2.4.12] - 2026-12-27
 
 ### Changed
@@ -43,20 +49,20 @@ and this project uses [Semantic Versioning](https://semver.org/).
 - `popup.js` disables `#controls` and its inner inputs/buttons on non-themeable pages, preventing accidental global default mutation or empty-host removal.
 - Import validation (`nrNormalizeImported` in `shared.js`) now rejects invalid schedule times (such as `25:99`) and malformed hostnames, checks Chrome `storage.sync`'s 8 KB per-item quota before writing, and separates JSON syntax errors from sync quota errors.
 - Import validation (`nrNormalizeImported`) now truly rejects the whole import with a clear error when a schedule start/end time is invalid (such as `25:99`) or a site name is not a valid hostname, instead of silently falling back to the default times or dropping the malformed site. Missing schedule times still use the defaults.
-- Resetting or removing a site (`nrRemoveSite`) now deletes both `darkWrider:site:<host>` and the legacy `nightWrider:site:<host>` key, so a migration that failed earlier can never bring back old settings for that site.
+- Resetting or removing a site (`nrRemoveSite`) now deletes both `darkWrider:site:<host>` and the legacy pre-rename site key, so a migration that failed earlier can never bring back old settings for that site.
 - `background.js` now asks the live content script (`dw-get-state`) first when `storage.onChanged` updates the current site or meta, falling back to storage only when the tab can't be reached, so an already-dark page that was skipped no longer briefly flashes **ON**.
 
 ### Changed
 
-- Renamed remaining active Night Wrider identifiers to Dark Wrider: storage keys (`darkWrider:meta`, `darkWrider:site:<host>`), runtime messages (`dw-state`, `dw-get-state`), DOM markers (`data-dw-fixed`, `data-dw-chrome`, `.dw-photo-bg`), and the CI env var (`DW_REQUIRE_BROWSER`).
-- Added automatic one-time migration (`nrMigrateLegacyStorage()`) and a read fallback in `nrLoadForHost()` so existing `nightWrider:*` user settings carry over safely without overwriting newer `darkWrider:*` entries.
+- Renamed remaining active pre-rename identifiers to Dark Wrider: storage keys (`darkWrider:meta`, `darkWrider:site:<host>`), runtime messages (`dw-state`, `dw-get-state`), DOM markers (`data-dw-fixed`, `data-dw-chrome`, `.dw-photo-bg`), and the CI env var (`DW_REQUIRE_BROWSER`).
+- Added automatic one-time migration (`nrMigrateLegacyStorage()`) and a read fallback in `nrLoadForHost()` so existing user settings saved under the pre-rename keys carry over safely without overwriting newer `darkWrider:*` entries.
 - Added unit tests in `tests/bugs.test.js` and `tests/shared.test.js` covering `background.js`, `content.js` anti-flash races, `popup.js` races/guards, `nrHostFromUrl()`, `nrNormalizeImported()`, and legacy storage migration.
 
 ## [2.4.8] - 2026-12-26
 
 ### Changed
 
-- Renamed the extension from Night Wrider to Dark Wrider, with the new Dark Wrider icon set.
+- Renamed the extension to Dark Wrider, with the new Dark Wrider icon set.
 - Applied the finalized Wrider Family Style Guide: italic bold Wrider wordmark, cool crimson 9-LED Wrider Scanner, Neutral Obsidian surfaces, Machined Soft-Square controls, and muted crimson buttons.
 - Existing settings carry over unchanged.
 

@@ -2,6 +2,9 @@ const { describe, it, beforeEach } = require("node:test");
 const assert = require("node:assert/strict");
 const { loadShared, mockChrome } = require("./helpers");
 
+// Pre-rename storage-key prefix, assembled from parts so the former name is not written out.
+const LEGACY = ["ni", "ght", "Wr", "ider"].join("");
+
 describe("nrHostMatches", () => {
   const { nrHostMatches } = loadShared();
 
@@ -138,14 +141,14 @@ describe("storage writes", () => {
     assert.equal(env.store["darkWrider:site:example.com"].enabled, true);
   });
 
-  it("nrRemoveSite also deletes the legacy nightWrider site key so a failed migration cannot resurrect it", async () => {
-    env.store["nightWrider:site:other.com"] = { enabled: false, mode: "filter", brightness: 80, contrast: 100, sepia: 0, grayscale: 0, customCss: "" };
-    env.store["nightWrider:site:example.com"] = { enabled: false, mode: "dynamic", brightness: 100, contrast: 100, sepia: 0, grayscale: 0, customCss: "" };
+  it("nrRemoveSite also deletes the legacy pre-rename site key so a failed migration cannot resurrect it", async () => {
+    env.store[LEGACY + ":site:other.com"] = { enabled: false, mode: "filter", brightness: 80, contrast: 100, sepia: 0, grayscale: 0, customCss: "" };
+    env.store[LEGACY + ":site:example.com"] = { enabled: false, mode: "dynamic", brightness: 100, contrast: 100, sepia: 0, grayscale: 0, customCss: "" };
     await shared.nrRemoveSite("other.com");
     assert.equal(env.store["darkWrider:site:other.com"], undefined);
-    assert.equal(env.store["nightWrider:site:other.com"], undefined);
+    assert.equal(env.store[LEGACY + ":site:other.com"], undefined);
     // Other hosts' legacy keys are left for the migration.
-    assert.ok(env.store["nightWrider:site:example.com"]);
+    assert.ok(env.store[LEGACY + ":site:example.com"]);
     // Simulate the next load retrying a migration that failed earlier.
     await shared.nrMigrateLegacyStorage();
     const state = await shared.nrLoad();
@@ -253,11 +256,11 @@ describe("nrNormalizeImported", () => {
 });
 
 describe("legacy storage migration", () => {
-  it("migrates nightWrider:* keys to darkWrider:* without overwriting newer values", async () => {
+  it("migrates pre-rename keys to darkWrider:* without overwriting newer values", async () => {
     const env = mockChrome({
-      "nightWrider:meta": { globalEnabled: false, autoSkipDark: true },
-      "nightWrider:site:old.example.com": { enabled: false, mode: "filter", brightness: 90, contrast: 100, sepia: 0, grayscale: 0, customCss: "" },
-      "nightWrider:site:both.example.com": { enabled: false, mode: "filter", brightness: 80, contrast: 100, sepia: 0, grayscale: 0, customCss: "" },
+      [LEGACY + ":meta"]: { globalEnabled: false, autoSkipDark: true },
+      [LEGACY + ":site:old.example.com"]: { enabled: false, mode: "filter", brightness: 90, contrast: 100, sepia: 0, grayscale: 0, customCss: "" },
+      [LEGACY + ":site:both.example.com"]: { enabled: false, mode: "filter", brightness: 80, contrast: 100, sepia: 0, grayscale: 0, customCss: "" },
       "darkWrider:site:both.example.com": { enabled: true, mode: "dynamic", brightness: 100, contrast: 100, sepia: 0, grayscale: 0, customCss: "" }
     });
     const shared = loadShared(env.chrome);
@@ -266,16 +269,16 @@ describe("legacy storage migration", () => {
     assert.equal(state.globalEnabled, false);
     assert.equal(state.sites["old.example.com"].mode, "filter");
     assert.equal(state.sites["both.example.com"].mode, "dynamic");
-    assert.equal(env.store["nightWrider:meta"], undefined);
-    assert.equal(env.store["nightWrider:site:old.example.com"], undefined);
-    assert.equal(env.store["nightWrider:site:both.example.com"], undefined);
+    assert.equal(env.store[LEGACY + ":meta"], undefined);
+    assert.equal(env.store[LEGACY + ":site:old.example.com"], undefined);
+    assert.equal(env.store[LEGACY + ":site:both.example.com"], undefined);
     assert.equal(env.store["darkWrider:site:old.example.com"].mode, "filter");
   });
 
   it("falls back to legacy keys in nrLoadForHost before migration completes", async () => {
     const env = mockChrome({
-      "nightWrider:meta": { globalEnabled: false },
-      "nightWrider:site:example.com": { enabled: true, mode: "filter", brightness: 95, contrast: 100, sepia: 0, grayscale: 0, customCss: "" }
+      [LEGACY + ":meta"]: { globalEnabled: false },
+      [LEGACY + ":site:example.com"]: { enabled: true, mode: "filter", brightness: 95, contrast: 100, sepia: 0, grayscale: 0, customCss: "" }
     });
     const shared = loadShared(env.chrome);
     const state = await shared.nrLoadForHost("example.com");
