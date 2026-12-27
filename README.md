@@ -1,4 +1,4 @@
-# Dark Wrider — dark mode for every site (v2.4.13)
+# Dark Wrider — dark mode for every site (v2.4.14)
 
 ## Update
 
