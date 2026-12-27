@@ -39,7 +39,7 @@
       "run_at": "document_start"
     }
   ],
-  "description": "Smart dark mode for any website with per-site engines, built-in presets, sliders, schedules, and anti-flash reload.",
+  "description": "Smart dark mode for every website with per-site engines, theme presets, auto scheduling & image protection. 100% free & local.",
   "host_permissions": [
     "<all_urls>"
   ],
@@ -50,9 +50,9 @@
     "48": "icons/icon48.png"
   },
   "manifest_version": 3,
-  "name": "Dark Wrider \u2014 Dark Mode for Every Site",
+  "name": "Dark Wrider \u2014 Dark Mode & Night Theme for Every Website",
   "permissions": [
     "storage"
   ],
-  "version": "2.4.11"
+  "version": "2.4.12"
 }

@@ -5,6 +5,13 @@ All notable changes to Dark Wrider are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/).
 
+## [2.4.12] - 2026-12-27
+
+### Changed
+
+- High-contrast v2 16px and 32px toolbar icons from Lumen: solid white silhouettes with vivid Wrider Red scanner bars and a thin dark outline, so the icon stands out on black, dark, and light Chrome toolbars. The 48px and 128px dark-tile badges are unchanged. The dimmed OFF icons at 16px and 32px got the same high-contrast treatment.
+- Chrome Web Store listing name is now "Dark Wrider — Dark Mode & Night Theme for Every Website" and the short description is now "Smart dark mode for every website with per-site engines, theme presets, auto scheduling & image protection. 100% free & local."
+
 ## [2.4.11] - 2026-12-26
 
 ### Changed
