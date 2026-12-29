@@ -5,6 +5,12 @@ All notable changes to Dark Wrider are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/).
 
+## [2.4.16] - 2026-12-29
+
+### Changed
+
+- The Wrider Scanner in the popup header now sweeps smoothly back and forth, left to right and back again, with one full cycle every 1.8 seconds and a trailing glow behind the lit LED. Before, it ran left to right only and jumped back to the start. When the system asks for reduced motion, the sweep still stops and the center LED stays lit.
+
 ## [2.4.15] - 2026-12-29
 
 ### Fixed

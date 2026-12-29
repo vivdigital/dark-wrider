@@ -39,8 +39,8 @@ for (const f of CSS_FILES) {
     const cls = SCANNER_CLASS;
     assert.ok(css.includes('.' + cls + ' { display: inline-flex; gap: 2px; background: #0a0a0c; border: 1px solid #2b1013;'), 'housing #0a0a0c / border #2b1013');
     assert.ok(css.includes('.' + cls + ' i { width: 5px; height: 8px; border-radius: 2px; background: #2e0a0d;'), 'idle LED #2e0a0d');
-    assert.ok(css.includes('12% { background: #e62932; box-shadow: 0 0 8px 2px rgba(230, 41, 50, .75); }'), 'lit LED #e62932');
-    assert.ok(css.includes('30% { background: #87161c; }'), 'trail LED #87161c');
+    assert.ok(css.includes('{ background: #e62932; box-shadow: 0 0 8px 2px rgba(230, 41, 50, .75); }'), 'lit LED #e62932');
+    assert.ok(css.includes('#87161c'), 'trail LED #87161c');
     for (const old of ['#0a0a10', '#2a0a0c', '#3d0608', '#ff2a2a', '#7a0d10']) assert.ok(!css.toLowerCase().includes(old), f + ' old scanner color ' + old);
   });
 
