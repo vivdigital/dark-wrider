@@ -30,6 +30,8 @@ async function init() {
   refreshUI();
   bind();
   bindTabs();
+  watchAppliedState();
+  watchStorageChanges();
 
   // Gentle review invitation: counts this open as one genuine use and shows
   // the prompt only after 3+ days and 5+ uses (never again once dismissed or rated).
@@ -38,14 +40,53 @@ async function init() {
   }
 }
 
+// Each query gets a sequence number so a slow, older answer can't overwrite a newer one.
+let runtimeSeq = 0;
 async function refreshRuntime() {
-  runtimeState = null;
-  if (tabId == null) return;
+  const seq = ++runtimeSeq;
+  if (tabId == null) { runtimeState = null; return; }
+  let next = null;
   try {
-    runtimeState = await chrome.tabs.sendMessage(tabId, { type: "dw-get-state" });
+    // Ask the top frame only. Without frameId the message goes to every frame,
+    // and in Filter mode embedded frames are deliberately left unthemed, so a
+    // subframe's "inactive" answer could win and show "Dark mode is off".
+    next = await chrome.tabs.sendMessage(tabId, { type: "dw-get-state" }, { frameId: 0 });
   } catch {
-    runtimeState = null;
+    next = null;
   }
+  if (seq !== runtimeSeq) return;
+  runtimeState = next || null;
+}
+
+// The popup asks the page for its state right after saving, but the content
+// script applies a storage change asynchronously, so that answer can still
+// describe the previous state (e.g. toggling a site off and back on left the
+// status line at "Dark mode is off" while the toggle and page were on).
+// The content script reports "dw-state" once it has applied a change; re-read
+// the page state then so the status line matches what is applied.
+function watchAppliedState() {
+  if (!chrome.runtime || !chrome.runtime.onMessage) return;
+  chrome.runtime.onMessage.addListener((msg, sender) => {
+    if (!msg || msg.type !== "dw-state") return;
+    if (sender && sender.tab && tabId != null && sender.tab.id !== tabId) return;
+    refreshRuntime().then(refreshUI).catch(() => {});
+  });
+}
+
+// Settings can also change outside this popup (keyboard shortcuts, another
+// window). Reload stored settings, then the page state, and re-render.
+function watchStorageChanges() {
+  if (!chrome.storage || !chrome.storage.onChanged) return;
+  chrome.storage.onChanged.addListener(async (changes, area) => {
+    if (area !== "sync" || !Object.keys(changes).some(nrIsOurKey)) return;
+    if (saveTimer) return; // a debounced slider save is pending; don't clobber it
+    try {
+      state = await nrLoad();
+      settings = nrSettingsFor(state, hostname);
+      await refreshRuntime();
+      refreshUI();
+    } catch {}
+  });
 }
 
 function refreshUI() {
@@ -113,7 +154,7 @@ function renderSiteList() {
       state.sites[host] = { ...nrSettingsFor(state, host), enabled: !state.sites[host].enabled };
       if (host === hostname) { settings = { ...state.sites[host] }; refreshUI(); }
       await nrSaveSite(host, state.sites[host]).catch(() => showNote("Couldn't save — Chrome sync rejected it (custom CSS too large?)."));
-      renderSiteList();
+      if (host === hostname) { await refreshRuntime(); refreshUI(); } else renderSiteList();
     };
     const remove = document.createElement("button");
     remove.textContent = "✕"; remove.title = "Forget settings for " + host;
@@ -122,7 +163,7 @@ function renderSiteList() {
       delete state.sites[host];
       if (host === hostname) { settings = nrSettingsFor(state, hostname); refreshUI(); }
       await nrRemoveSite(host);
-      renderSiteList();
+      if (host === hostname) { await refreshRuntime(); refreshUI(); } else renderSiteList();
     };
     li.append(dot, name, remove);
     list.appendChild(li);

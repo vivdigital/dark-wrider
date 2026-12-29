@@ -5,6 +5,14 @@ All notable changes to Dark Wrider are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/).
 
+## [2.4.15] - 2026-12-29
+
+### Fixed
+
+- The popup status line could say "Dark mode is off" after turning a site off and back on, even though the site toggle was on and the page was dark. The popup asked the page for its state right after saving, before the page had applied the change, and never asked again. It now re-reads the page state when the page reports that it applied a change, and also refreshes when settings change elsewhere (keyboard shortcuts or another window).
+- On pages with embedded frames, the popup could read a frame's state instead of the page's. In Filter mode embedded frames are intentionally left unthemed, so a freshly opened popup could say "Dark mode is off" while the page was dark. The popup now asks only the top frame.
+- Toggling or removing the current site from the Sites list now refreshes the status line right away.
+
 ## [2.4.14] - 2026-12-27
 
 ### Added
