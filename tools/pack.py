@@ -23,6 +23,12 @@ INCLUDE = [
     "icons/icon32-off.png",
     "icons/icon48.png",
     "icons/icon128.png",
+    "_locales/en/messages.json",
+    "_locales/es/messages.json",
+    "_locales/pt_BR/messages.json",
+    "_locales/de/messages.json",
+    "_locales/fr/messages.json",
+    "_locales/ja/messages.json",
 ]
 
 

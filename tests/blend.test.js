@@ -30,10 +30,11 @@ describe("retail product image blend modes (source)", () => {
   });
 
   it("records blend overrides through setProp so clearDynamic restores them", () => {
-    // setProp stores the original inline value/priority once, and
-    // clearDynamic writes those originals back when theming turns off.
-    assert.match(content, /function setProp[\s\S]*?originals\.set\(el, o\)/);
-    assert.match(content, /function clearDynamic[\s\S]*?el\.style\.setProperty\(prop, orig\.value, orig\.priority\)[\s\S]*?el\.style\.removeProperty\(prop\)/);
+    // setProp saves the exact original style attribute before writing,
+    // and clearDynamic restores it when theming turns off.
+    assert.match(content, /function setProp[\s\S]*?beginStyleWrite\(el\)[\s\S]*?originals\.set\(el, o\)/);
+    assert.match(content, /function restoreStyle[\s\S]*?restoreAttribute\(el, "style", snap\.original\)/);
+    assert.match(content, /function clearDynamic[\s\S]*?restoreStyle\(el\)[\s\S]*?el\.removeAttribute\(ATTR\)/);
   });
 });
 
@@ -100,7 +101,7 @@ describe("retail product image blend modes (browser)", () => {
     assert.equal(r.off.img1.mix, "multiply");
     assert.equal(r.off.wrap2.mix, "multiply");
     assert.equal(r.off.img3.mix, "multiply");
-    assert.equal(r.off.img3.inline.replace(/\s+/g, ""), "mix-blend-mode:multiply!important;");
+    assert.equal(r.off.img3.inline, "mix-blend-mode:multiply !important");
     assert.equal(r.off.wrap4.mix, "darken");
     assert.equal(r.off.img5.mix, "color-burn");
     assert.equal(r.off.bg6.bgBlend, "multiply");

@@ -1,0 +1,188 @@
+{
+  "appName": {
+    "message": "Dark Wrider — Dunkelmodus für jede Website"
+  },
+  "appDesc": {
+    "message": "Intelligenter Dunkelmodus für jede Website, mit Einstellungen pro Website, Zeitplan und Bildschutz. Kostenlos und lokal."
+  },
+  "cmdToggleSite": {
+    "message": "Dark Wrider für die aktuelle Website umschalten"
+  },
+  "cmdToggleGlobal": {
+    "message": "Dark Wrider überall umschalten"
+  },
+  "tabThisSite": {
+    "message": "Diese Website"
+  },
+  "tabSites": {
+    "message": "Websites"
+  },
+  "tabSettings": {
+    "message": "Einstellungen"
+  },
+  "engine": {
+    "message": "Engine"
+  },
+  "engineDynamic": {
+    "message": "Dynamisch"
+  },
+  "engineFilter": {
+    "message": "Filter"
+  },
+  "brightness": {
+    "message": "Helligkeit"
+  },
+  "contrast": {
+    "message": "Kontrast"
+  },
+  "grayscale": {
+    "message": "Graustufen"
+  },
+  "sepia": {
+    "message": "Sepia"
+  },
+  "warmth": {
+    "message": "Wärme"
+  },
+  "saturation": {
+    "message": "Sättigung"
+  },
+  "dim": {
+    "message": "Abdunkeln"
+  },
+  "resetSite": {
+    "message": "Diese Website zurücksetzen"
+  },
+  "useAsDefault": {
+    "message": "Als Standard überall verwenden"
+  },
+  "customCss": {
+    "message": "Eigenes CSS für diese Website"
+  },
+  "applyCss": {
+    "message": "CSS anwenden"
+  },
+  "reportSite": {
+    "message": "Diese Website melden"
+  },
+  "reportProblem": {
+    "message": "Problem"
+  },
+  "reportTooDark": {
+    "message": "Zu dunkel"
+  },
+  "reportWashedOut": {
+    "message": "Ausgewaschen"
+  },
+  "reportBrokenLayout": {
+    "message": "Layout kaputt"
+  },
+  "reportImagesWrong": {
+    "message": "Bilder falsch"
+  },
+  "reportOther": {
+    "message": "Sonstiges"
+  },
+  "reportNote": {
+    "message": "Optionale Notiz"
+  },
+  "reportHint": {
+    "message": "Es wird nichts gesendet, bis du auf Senden klickst. Dann öffnet sich ein vorausgefüllter GitHub-Bericht zur Prüfung."
+  },
+  "reportSend": {
+    "message": "Bericht senden"
+  },
+  "searchSites": {
+    "message": "Konfigurierte Websites suchen…"
+  },
+  "sitesEmpty": {
+    "message": "Websites, die du anpasst, erscheinen hier."
+  },
+  "globalOn": {
+    "message": "Dark Wrider überall an"
+  },
+  "autoSkip": {
+    "message": "Bereits dunkle Websites in Ruhe lassen"
+  },
+  "followSystem": {
+    "message": "System-Design hell/dunkel folgen"
+  },
+  "pdfDark": {
+    "message": "Eingebettete PDFs abdunkeln"
+  },
+  "onlyHours": {
+    "message": "Nur zu diesen Zeiten"
+  },
+  "scheduleTo": {
+    "message": "bis"
+  },
+  "exportSettings": {
+    "message": "Einstellungen exportieren"
+  },
+  "importSettings": {
+    "message": "Einstellungen importieren"
+  },
+  "allowList": {
+    "message": "Immer erlauben (eine Domain pro Zeile)"
+  },
+  "disallowList": {
+    "message": "Nie thematisieren (eine Domain pro Zeile)"
+  },
+  "listsHint": {
+    "message": "Eine Domain umfasst ihre Subdomains. Der spezifischste Eintrag gewinnt."
+  },
+  "saveLists": {
+    "message": "Listen speichern"
+  },
+  "statusCantTheme": {
+    "message": "Diese Seite kann nicht thematisiert werden"
+  },
+  "statusOffEverywhere": {
+    "message": "Überall aus"
+  },
+  "statusSystemLight": {
+    "message": "Aus (System ist hell)"
+  },
+  "statusOutsideHours": {
+    "message": "Außerhalb der Zeiten"
+  },
+  "statusDisallowed": {
+    "message": "Aus (Sperrliste)"
+  },
+  "statusOffSite": {
+    "message": "Für diese Website aus"
+  },
+  "statusAlreadyDark": {
+    "message": "Unberührt (schon dunkel)"
+  },
+  "statusOff": {
+    "message": "Dunkelmodus ist aus"
+  },
+  "statusOn": {
+    "message": "Dunkelmodus ist an"
+  },
+  "quickLooks": {
+    "message": "Schnellauswahl"
+  },
+  "lookSoft": {
+    "message": "Sanft"
+  },
+  "lookBalanced": {
+    "message": "Ausgewogen"
+  },
+  "lookDeep": {
+    "message": "Tief"
+  },
+  "lookBlack": {
+    "message": "Tiefschwarz"
+  },
+  "lookCustom": {
+    "message": "Individuell"
+  },
+  "fineTune": {
+    "message": "Feinabstimmung"
+  },
+  "oled": {
+    "message": "OLED true black"
+  }
+}

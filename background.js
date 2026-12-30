@@ -1,11 +1,51 @@
 // Dark Wrider background: shortcuts, first-run defaults, toolbar icon state.
 importScripts("shared.js");
 
-chrome.runtime.onInstalled.addListener(async () => {
+chrome.runtime.onInstalled.addListener(async (details) => {
   await chrome.action.setBadgeText({ text: "" }).catch(() => {});
   await nrMigrateLegacyStorage().catch(() => {});
-  const stored = await chrome.storage.sync.get(NR_META_KEY);
-  if (!stored[NR_META_KEY]) await nrPatchMeta(nrMetaPayload(NR_DEFAULTS));
+  const stored = await chrome.storage.sync.get(null);
+  if (!stored[NR_META_KEY]) {
+    const existing = await nrLoad();
+    const hadSiteData = Object.keys(existing.sites || {}).length > 0;
+    const upgraded = !!details && details.reason === "update";
+    if (hadSiteData || upgraded) {
+      // Earlier versions defaulted to Dynamic, even if no metadata was saved.
+      await nrPatchMeta(nrMetaPayload({
+        ...NR_DEFAULTS,
+        defaults: { ...NR_DEFAULTS.defaults, mode: "dynamic" }
+      }));
+      // nrPatchMeta marks genuinely empty storage as a new installation.
+      const saved = await chrome.storage.sync.get(NR_META_KEY);
+      const meta = { ...saved[NR_META_KEY] };
+      delete meta.filterDefault;
+      await chrome.storage.sync.set({ [NR_META_KEY]: meta });
+    } else {
+      await nrPatchMeta(nrMetaPayload(NR_DEFAULTS));
+    }
+  }
+});
+
+// Read stylesheets that the page itself cannot expose to its content script.
+// Only the CSS URL of an existing page stylesheet is requested; no page data.
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (!msg || msg.type !== "dw-fetch-css") return;
+  (async () => {
+    try {
+      const url = new URL(msg.url);
+      if (!sender || !sender.tab || (url.protocol !== "https:" && url.protocol !== "http:")) {
+        sendResponse({ text: null });
+        return;
+      }
+      const response = await fetch(url.href, { credentials: "omit", cache: "force-cache" });
+      if (!response.ok) throw new Error("stylesheet unavailable");
+      const text = await response.text();
+      sendResponse({ text: text.length <= 3000000 ? text : null });
+    } catch {
+      sendResponse({ text: null });
+    }
+  })();
+  return true;
 });
 
 async function activeHostname() {
@@ -25,7 +65,15 @@ chrome.commands.onCommand.addListener(async (command) => {
     const found = await activeHostname();
     if (!found || !found.hostname) return;
     const current = nrSettingsFor(state, found.hostname);
-    await nrSaveSite(found.hostname, { ...current, enabled: !current.enabled });
+    const on = !current.enabled;
+    // Same rule as the popup toggle: an explicit shortcut toggle wins over
+    // an allow/never-theme list entry for a parent domain.
+    const lists = nrListsAfterToggle(state, found.hostname, on);
+    if (JSON.stringify(lists.allowList) !== JSON.stringify(nrNormalizeHostList(state.allowList)) ||
+        JSON.stringify(lists.disallowList) !== JSON.stringify(nrNormalizeHostList(state.disallowList))) {
+      await nrPatchMeta(lists);
+    }
+    await nrSaveSite(found.hostname, { ...current, enabled: on });
   } catch { /* sync quota or transient storage error */ }
 });
 
@@ -100,7 +148,7 @@ chrome.storage.onChanged.addListener(async (changes, area) => {
   const found = await activeHostname();
   if (!found) return;
   if (!found.hostname) { await setBadge(found.tab.id, false); return; }
-  if (!changes[NR_META_KEY] && !changes[NR_SITE_PREFIX + found.hostname]) return;
+  if (!changes[NR_META_KEY] && !nrHostChain(found.hostname).some(h => changes[NR_SITE_PREFIX + h])) return;
   // Ask the live content script first (storage is only a fallback when the
   // tab can't be reached), so a page skipped as already dark never flashes the bright icon.
   updateBadge(found.tab.id, found.tab.url);

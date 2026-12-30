@@ -1,4 +1,4 @@
-# Dark Wrider — dark mode for every site (v2.4.17)
+# Dark Wrider — dark mode for every site (v3.0.0)
 
 ## Update
 
@@ -22,6 +22,41 @@ icons: `pip install Pillow && python3 tools/make_icons.py`. Tests:
 `npm test`.
 
 See [CHANGELOG.md](CHANGELOG.md) for release notes.
+
+## What's new in v3.0.0
+
+- **Filter is the default engine** for new installations and their new sites. Existing installations keep the engine they stored previously (Dynamic, if no engine was stored), and explicit per-site choices are preserved. Switch engines under **Fine-tune**.
+
+- **Auto: follow system.** Settings → "Auto: follow system" makes Dark Wrider theme pages only while your operating system or browser uses a dark color scheme, and switch live when that changes. It is off by default, so existing behavior is unchanged.
+- **Simpler popup.** The This site tab shows four Quick looks and the Brightness slider. The other controls are under **Fine-tune**, which starts closed and remembers whether you last left it open or closed.
+  - **Soft:** contrast 85%, warmth 20%, saturation 90%.
+  - **Balanced:** the standard defaults, including Filter on new installations unless you chose an engine.
+  - **Deep:** contrast 110%, dim 30%.
+  - **True black:** standard slider values with OLED true black on.
+
+  Quick looks are saved per site and keep Custom CSS. They keep the site's engine, except that Balanced uses Filter on new installations where no engine was chosen. The active look is highlighted; changing a slider to values that don't match a look shows **Custom**.
+- **Fine-tune.** Engine (Dynamic or Filter), Contrast, Grayscale, Sepia, Warmth (reduces blue light), Saturation and Dim, plus **Reset this site** and **Use as default everywhere**. Warmth, Saturation and Dim default to neutral and are saved per site and in the defaults used everywhere.
+- **OLED true black.** The **True black** quick look uses a pure black base instead of `#121212` on the current site only. The other quick looks turn it off for that site. Settings → "OLED true black" applies the choice to every site, replacing earlier per-site OLED choices.
+- **Stable Dynamic hover and focus colors.** Dynamic mode rewrites hover, focus and active rules in stylesheets, using the same color mapping for the same source color. Moving the pointer does not recolor the element or its ancestors, and color transitions do not flash. Stylesheets hosted on other sites are read from their existing URLs without cookies; no page data is sent.
+- **Dark scrollbars** on pages Dark Wrider darkens, in both engines. Pages that are skipped or disabled are not touched.
+- **Keyboard shortcut.** Alt+Shift+D toggles the current site; Alt+Shift+A toggles Dark Wrider everywhere.
+- **Subdomain settings.** Settings saved for a domain apply to its subdomains, and a subdomain's own settings override them.
+- **Always allow / Never theme lists** in Settings. A domain covers its subdomains, and the most specific entry wins. Toggling a site in the popup or with the shortcut overrides a list entry for that site.
+- **Native-dark registry.** A small built-in list of sites that are always dark is checked before the already-dark sampler.
+- **Custom CSS.** Settings → "Custom CSS for this site" applies CSS to the current site only.
+- **Report this site.** The small link at the bottom of the popup opens a prefilled GitHub issue containing only the site's domain, the problem category and your note. Nothing is sent until you submit the issue yourself.
+- **Embedded PDFs** in Dynamic mode are darkened (Settings → "Darken embedded PDFs"). Chrome's built-in PDF viewer cannot be themed by extensions, so a bare PDF tab stays as it is.
+- **Languages.** Popup strings in English, Spanish, Portuguese (Brazil), German, French and Japanese, following the browser language.
+- Includes the 2.4.18 fixes: disabled, scheduled-off and already-dark sites are left untouched, turning Dark Wrider off restores the original styles exactly, and pages that switch to their own dark theme are rechecked.
+
+### When is a page darkened?
+
+Dark Wrider decides in this order:
+
+1. **Per-site setting.** An explicit choice for the site (the popup toggle, the Alt+Shift+D shortcut, or an Always allow / Never theme list entry) decides whether the site may be themed. The most specific entry wins.
+2. **Global off.** If "Dark Wrider on everywhere" is off, no site is themed.
+3. **Auto: follow system, and the schedule.** If "Auto: follow system" is on, pages are themed only while the system color scheme is dark. If scheduled hours are on, pages are themed only during those hours. When both are on, both must allow it.
+4. **Already dark.** If "Leave already-dark sites alone" is on and the site was not explicitly turned on, pages that are already dark are left untouched.
 
 ## What's new in v2.4.6
 
@@ -97,7 +132,7 @@ See [CHANGELOG.md](CHANGELOG.md) for release notes.
   handles light gradients, borders, SVG icons, placeholders, and open
   shadow DOM (web components).
 - **Schedule.** Optional active hours (e.g. 19:00–07:00); flips by itself.
-- **Custom CSS per site** in the popup (advanced).
+- **Custom CSS per site** in the popup's Settings tab (advanced).
 - **Export/import settings** as JSON.
 - **Toolbar icon** is bright when the current site is themed and dimmed when it is off (no text badge).
 - **Alt+Shift+A** toggles everywhere; Alt+Shift+D toggles the current site.

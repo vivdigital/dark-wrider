@@ -1,7 +1,7 @@
 // Dark Wrider popup v2.4.11 — slider saves are debounced so dragging a slider
 // doesn't hammer storage (and the page) on every tick.
 const $ = id => document.getElementById(id);
-let state, hostname = "", settings, tabId = null;
+let state, hostname = "", settings, tabId = null, tabUrl = "";
 let saveTimer = null;
 let runtimeState = null;
 let cssDirty = false;
@@ -20,11 +20,58 @@ const SITE_NOTES = [
   [/amazon\./, "Product photos are left untouched in Dynamic mode."],
 ];
 
+const SLIDER_KEYS = ["brightness", "contrast", "sepia", "grayscale", "warmth", "saturation", "dim"];
+function msg(key, fallback) {
+  try {
+    const m = chrome.i18n && chrome.i18n.getMessage(key);
+    if (m) return m;
+  } catch {}
+  return fallback;
+}
+function applyI18n() {
+  if (!document.querySelectorAll) return;
+  document.querySelectorAll("[data-i18n]").forEach(el => {
+    const m = msg(el.dataset.i18n, "");
+    if (m) el.textContent = m;
+  });
+  document.querySelectorAll("[data-i18n-placeholder]").forEach(el => {
+    const m = msg(el.dataset.i18nPlaceholder, "");
+    if (m) el.placeholder = m;
+  });
+}
+
+const FINE_TUNE_KEY = "darkWrider:fineTuneOpen";
+function bindFineTune() {
+  const box = $("fine-tune");
+  if (!box || !box.addEventListener || !chrome.storage || !chrome.storage.local) return;
+  const local = chrome.storage.local;
+  let touched = false;
+  const summary = box.querySelector ? box.querySelector("summary") : null;
+  if (summary) {
+    summary.addEventListener("click", () => { touched = true; });
+    summary.addEventListener("keydown", e => {
+      if (e.key === "Enter" || e.key === " ") touched = true;
+    });
+  }
+  box.addEventListener("toggle", () => {
+    if (!touched || !local.set) return;
+    try { Promise.resolve(local.set({ [FINE_TUNE_KEY]: !!box.open })).catch(() => {}); } catch {}
+  });
+  Promise.resolve()
+    .then(() => local.get(FINE_TUNE_KEY))
+    .then(data => {
+      if (!touched && data && data[FINE_TUNE_KEY] === true) box.open = true;
+    })
+    .catch(() => {});
+}
+
 async function init() {
+  applyI18n();
   state = await nrLoad();
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   tabId = tab && tab.id != null ? tab.id : null;
-  hostname = nrHostFromUrl(tab && tab.url);
+  tabUrl = (tab && tab.url) || "";
+  hostname = nrHostFromUrl(tabUrl);
   settings = nrSettingsFor(state, hostname);
   await refreshRuntime();
   refreshUI();
@@ -95,6 +142,14 @@ function refreshUI() {
   $("site-enabled").disabled = !hostname;
   $("global-enabled").checked = state.globalEnabled;
   $("auto-skip").checked = state.autoSkipDark;
+  if ($("follow-system")) $("follow-system").checked = !!state.followSystem;
+  if ($("pdf-dark")) $("pdf-dark").checked = state.pdfDark !== false;
+  if ($("oled")) $("oled").checked = !!state.oled;
+  if ($("custom-css-site")) { $("custom-css-site").textContent = hostname; $("custom-css-site").hidden = !hostname; }
+  if ($("allow-list") && document.activeElement !== $("allow-list"))
+    $("allow-list").value = (state.allowList || []).join("\n");
+  if ($("disallow-list") && document.activeElement !== $("disallow-list"))
+    $("disallow-list").value = (state.disallowList || []).join("\n");
   $("schedule-enabled").checked = state.schedule.enabled;
   $("schedule-start").value = state.schedule.start;
   $("schedule-end").value = state.schedule.end;
@@ -104,10 +159,14 @@ function refreshUI() {
   const note = SITE_NOTES.find(([re]) => re.test(hostname));
   $("site-note").hidden = !note;
   if (note) $("site-note").textContent = note[1];
+  if (nrIsPdfUrl(tabUrl)) {
+    $("site-note").hidden = false;
+    $("site-note").textContent = "PDFs embedded in pages are darkened. Chrome's built-in PDF viewer can't be themed by extensions, so a bare PDF tab stays as-is.";
+  }
   const status = nrPopupStatus(state, hostname, runtimeState);
   // Non-themeable pages already say "This page can't be themed" in #site-name; don't repeat it below.
   const duplicate = !hostname && status.label === $("site-name").textContent;
-  $("site-status").textContent = duplicate ? "" : status.label;
+  $("site-status").textContent = duplicate ? "" : msg(status.labelKey, status.label);
   $("site-status").hidden = duplicate;
   $("site-status").classList.toggle("on", !!status.active);
   renderControls();
@@ -115,20 +174,43 @@ function refreshUI() {
 }
 
 function showNote(text) {
-  $("site-note").textContent = text;
-  $("site-note").hidden = false;
+  const inSettings = !!($("tab-settings") && $("tab-settings").hidden === false);
+  const inSites = !!($("tab-sites") && $("tab-sites").hidden === false);
+  let target = "site-note";
+  if (inSettings && $("settings-note")) target = "settings-note";
+  if (inSites && $("footer-note")) target = "footer-note";
+  for (const id of ["settings-note", "footer-note"]) if ($(id)) $(id).hidden = true;
+  if (target !== "site-note") $("site-note").hidden = true;
+  $(target).textContent = text;
+  $(target).hidden = false;
+}
+
+function renderLooks() {
+  if (!document.querySelectorAll) return;
+  const look = nrLookFor(state, settings);
+  document.querySelectorAll("#looks button").forEach(b => {
+    const on = b.dataset.look === look;
+    b.classList.toggle("active", on);
+    if (b.setAttribute) b.setAttribute("aria-pressed", String(on));
+  });
+  if ($("looks-custom")) $("looks-custom").hidden = look !== "custom";
 }
 
 function renderControls() {
   document.querySelectorAll("#mode button").forEach(b =>
     b.classList.toggle("active", b.dataset.mode === settings.mode));
-  for (const key of ["brightness", "contrast", "sepia", "grayscale"]) {
-    $(key).value = settings[key];
-    $(key + "-out").textContent = settings[key] + "%";
+  for (const key of SLIDER_KEYS) {
+    if (!$(key)) continue;
+    $(key).value = nrSliderValue(settings, key);
+    if ($(key + "-out")) $(key + "-out").textContent = nrSliderValue(settings, key) + "%";
   }
+  renderLooks();
   const controlsDisabled = !hostname || !settings.enabled || !state.globalEnabled;
   $("controls").classList.toggle("disabled", controlsDisabled);
   document.querySelectorAll("#controls button, #controls input, #controls textarea").forEach(el => {
+    el.disabled = !hostname;
+  });
+  document.querySelectorAll("#settings-custom-css button, #settings-custom-css textarea, #report-box button, #report-box select, #report-box textarea").forEach(el => {
     el.disabled = !hostname;
   });
 }
@@ -187,16 +269,50 @@ function saveSite(immediate, onSaved) {
 }
 
 function bind() {
-  $("site-enabled").onchange = e => { settings.enabled = e.target.checked; renderControls(); saveSite(true); };
+  $("site-enabled").onchange = async e => {
+    settings.enabled = e.target.checked;
+    renderControls();
+    // Keep allow/disallow lists from overriding this explicit toggle.
+    const lists = nrListsAfterToggle(state, hostname, settings.enabled);
+    if (JSON.stringify(lists.allowList) !== JSON.stringify(state.allowList) ||
+        JSON.stringify(lists.disallowList) !== JSON.stringify(state.disallowList)) {
+      state.allowList = lists.allowList;
+      state.disallowList = lists.disallowList;
+      await nrPatchMeta(lists).catch(() => {});
+    }
+    saveSite(true);
+  };
   document.querySelectorAll("#mode button").forEach(b =>
-    b.onclick = () => { settings.mode = b.dataset.mode; renderControls(); saveSite(true); });
-  for (const key of ["brightness", "contrast", "sepia", "grayscale"]) {
+    b.onclick = () => { settings.mode = b.dataset.mode; settings.engineChosen = true; renderControls(); saveSite(true); });
+  for (const key of SLIDER_KEYS) {
+    if (!$(key)) continue;
     $(key).oninput = e => {
       settings[key] = Number(e.target.value);
       $(key + "-out").textContent = settings[key] + "%";
+      renderLooks();
       saveSite(false); // debounced; content script just swaps sheet text
     };
   }
+  document.querySelectorAll("#looks button").forEach(b => {
+    b.onclick = () => {
+      if (!hostname) return;
+      const look = NR_LOOKS[b.dataset.look];
+      if (!look) return;
+      for (const key of SLIDER_KEYS) settings[key] = look[key];
+      // Balanced restores the default engine on new installations. Keep an
+      // engine the user chose, or the engine preserved from an earlier version.
+      if (b.dataset.look === "balanced" && state.filterDefault === true &&
+          !settings.engineChosen && !(state.defaults && state.defaults.engineChosen)) {
+        settings.mode = "filter";
+      }
+      // Stores an explicit per-site choice so this look also overrides the
+      // global OLED option for this site only.
+      settings.oled = look.oled;
+      renderControls();
+      saveSite(true);
+    };
+  });
+  bindFineTune();
   $("custom-css").oninput = () => { cssDirty = true; };
   $("save-css").onclick = () => {
     if (!hostname) return;
@@ -220,7 +336,7 @@ function bind() {
   };
   $("apply-all").onclick = async () => {
     if (!hostname) return;
-    state.defaults = { ...settings, enabled: true, customCss: "" };
+    state.defaults = { ...settings, enabled: true, customCss: "", engineChosen: true };
     await nrPatchMeta({ defaults: state.defaults });
   };
   $("global-enabled").onchange = async e => {
@@ -235,6 +351,73 @@ function bind() {
     await nrPatchMeta({ autoSkipDark: state.autoSkipDark });
     await refreshRuntime();
     refreshUI();
+  };
+  if ($("follow-system")) $("follow-system").onchange = async e => {
+    state.followSystem = e.target.checked;
+    await nrPatchMeta({ followSystem: state.followSystem });
+    await refreshRuntime();
+    refreshUI();
+  };
+  if ($("oled")) $("oled").onchange = async e => {
+    // A change to the global OLED option applies to every site, clearing
+    // per-site OLED choices previously made with the quick looks.
+    const on = e.target.checked;
+    try {
+      if (saveTimer && hostname) {
+        cancelPendingSave();
+        await nrSaveSite(hostname, { ...settings });
+      }
+      const current = await nrLoad();
+      const items = {};
+      for (const [host, site] of Object.entries(current.sites || {})) {
+        if (site && typeof site.oled === "boolean") {
+          const next = { ...site };
+          delete next.oled;
+          items[NR_SITE_PREFIX + host] = next;
+        }
+      }
+      if (Object.keys(items).length) await chrome.storage.sync.set(items);
+      const patch = { oled: on };
+      if (current.defaults && "oled" in current.defaults) {
+        // null follows the global option; nrPatchMeta merges defaults.
+        patch.defaults = { ...current.defaults, oled: null };
+      }
+      await nrPatchMeta(patch);
+    } catch {
+      showNote("Couldn't save — Chrome sync rejected it (custom CSS too large?).");
+    }
+    state = await nrLoad();
+    settings = nrSettingsFor(state, hostname);
+    await refreshRuntime();
+    refreshUI();
+  };
+  if ($("pdf-dark")) $("pdf-dark").onchange = async e => {
+    state.pdfDark = e.target.checked;
+    await nrPatchMeta({ pdfDark: state.pdfDark });
+    await refreshRuntime();
+    refreshUI();
+  };
+  if ($("save-lists")) $("save-lists").onclick = async () => {
+    state.allowList = nrNormalizeHostList($("allow-list") ? $("allow-list").value : "");
+    state.disallowList = nrNormalizeHostList($("disallow-list") ? $("disallow-list").value : "");
+    settings = nrSettingsFor(state, hostname);
+    await nrPatchMeta({ allowList: state.allowList, disallowList: state.disallowList });
+    await refreshRuntime();
+    refreshUI();
+    showNote("Lists saved.");
+  };
+  if ($("report-send")) $("report-send").onclick = async () => {
+    if (!hostname) { showNote("This page can't be reported."); return; }
+    // Domain, problem category and the typed note only.
+    const report = nrBuildReport({
+      hostname,
+      category: $("report-category") ? $("report-category").value : "other",
+      note: $("report-note") ? $("report-note").value : ""
+    });
+    // Explicit Send only: open the prefilled issue for review. Nothing
+    // has been transmitted before this click.
+    if (chrome.tabs && chrome.tabs.create) chrome.tabs.create({ url: report.url });
+    else window.open(report.url, "_blank");
   };
   const saveSchedule = async () => {
     state.schedule = {

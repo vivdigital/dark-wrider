@@ -1,4 +1,4 @@
-// Dark Wrider content script v2.4.11 — performance-first.
+// Dark Wrider content script v2.4.18 — performance-first.
 // Fixes for Gmail-class heavy apps:
 //  - Slider changes update ONLY the stylesheet text, never a rescan.
 //  - Scanning is chunked across idle frames (no long blocking task).
@@ -21,9 +21,14 @@
   }
   const STYLE_ID = "dark-wrider-style";
   const CUSTOM_ID = "dark-wrider-custom";
+  const PDF_ID = "dark-wrider-pdf";
   const ATTR = "data-dw-fixed";
   const FLASH_KEY = "darkWrider:flash:" + HOST;
   const LITE = HOST === "mail.google.com" || HOST === "calendar.google.com";
+
+  // Follow system: read the OS/browser colour scheme synchronously.
+  const schemeQuery = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+  function systemDark() { return schemeQuery ? schemeQuery.matches : true; }
   const MAX_FIX = LITE ? 2500 : 9000;
   const CHUNK = LITE ? 250 : 600;
 
@@ -54,7 +59,8 @@
       : `hsl(${Math.round(h)},${Math.round(s * 100)}%,${Math.round(l * 100)}%)`;
   // Obsidian palette sampled from Grok Bot: canvas #121212, elevated
   // surfaces #1f1f1f/#202020, hairlines ~#2e2e30, text #f5f5f5.
-  const BASE_L = 18 / 255; // #121212
+  let BASE_L = 18 / 255; // #121212; 0 with OLED true black
+  function syncOledBase() { BASE_L = oledOn() ? 0 : 18 / 255; }
   // Pale blue/blue-grey UI chrome (Google #f0f4f9, #edf2fa, #e8f0fe ...)
   // is very light with little actual chroma. Kept blue it turns into dark
   // navy slabs, so it is neutralised to graphite. Stronger tints (pale
@@ -106,7 +112,7 @@
       const c = parseRGB(getComputedStyle(n).backgroundColor);
       if (c && c.a > 0.5) return c;
     }
-    return { r: 18, g: 18, b: 18, a: 1 }; // #121212 base
+    return oledOn() ? { r: 0, g: 0, b: 0, a: 1 } : { r: 18, g: 18, b: 18, a: 1 }; // base
   }
   function isButtonLike(el) {
     const tag = el.tagName;
@@ -122,12 +128,14 @@
 
   // ---------- sheets ----------
   function baseSheet(s) {
+    syncOledBase();
+    const base = oledOn() ? "#000000" : "#121212";
     const adj = nrSliderFilterValue(s);
     const filterRule = adj ? `filter: ${adj} !important;` : "";
     return `
-      html { background: #121212 !important; color-scheme: dark !important;
+      html { background: ${base} !important; color-scheme: dark !important;
              ${filterRule} }
-      body { background-color: #121212 !important; color: #f5f5f5 !important; }
+      body { background-color: ${base} !important; color: #f5f5f5 !important; }
       /* Hyperlinks are bright white (Fred, v2.4.5) instead of lightened
          blue/lavender; underlines/decorations are left to the site so
          links stay distinguishable from body text. */
@@ -135,15 +143,32 @@
       input, textarea, select, button { color-scheme: dark !important; }
       input::placeholder, textarea::placeholder { color: #8a8a8a !important; }
       ::selection { background: #3c5a99 !important; color: #fff !important; }
+      html { scrollbar-color: #3e3e40 ${oledOn() ? "#000000" : "#181819"}; }
       ::-webkit-scrollbar { width: 12px; height: 12px; }
       ::-webkit-scrollbar-thumb { background: #3e3e40 !important; border-radius: 6px; }
-      ::-webkit-scrollbar-track { background: #181819 !important; }
+      ::-webkit-scrollbar-track { background: ${oledOn() ? "#000000" : "#181819"} !important; }
       hr { border-color: #2e2e30 !important; }${IS_SHEETS ? `
       ${GRID_CANVAS} { filter: ${SHEETS_CANVAS_DYNAMIC} !important; }` : ""}
-      /* Rows/items whose :hover background lives in a stylesheet are not
-         seen by the resting scan, so hovering flashed them white under
-         light text. Keep table rows on elevated graphite while hovered. */
-      tr:hover, tr:hover > td, tr:hover > th { background-color: #242424 !important; }
+      /* Non-inheriting state colours: hovering a parent never changes a
+         child's resting colour. Inline resting colours read these variables. */
+      @property --dw-state-bg { syntax: "*"; inherits: false; }
+      @property --dw-state-image { syntax: "*"; inherits: false; }
+      @property --dw-state-fg { syntax: "*"; inherits: false; }
+      @property --dw-state-border-top { syntax: "*"; inherits: false; }
+      @property --dw-state-border-right { syntax: "*"; inherits: false; }
+      @property --dw-state-border-bottom { syntax: "*"; inherits: false; }
+      @property --dw-state-border-left { syntax: "*"; inherits: false; }
+      /* Colour changes are immediate, so a site transition cannot interpolate
+         through its original light colours. Other transitions keep running. */
+      :where(html, html *, html *::before, html *::after) {
+        transition-property: opacity, transform, translate, rotate, scale,
+          width, height, min-width, min-height, max-width, max-height,
+          top, right, bottom, left, inset, margin, padding, gap,
+          flex, flex-basis, flex-grow, flex-shrink, grid-template-rows,
+          grid-template-columns, visibility, z-index, clip-path, max-inline-size,
+          inline-size, block-size !important;
+      }
+      tr:hover, tr:hover > td, tr:hover > th { background-color: #242424; }
       /* Retail product photos (Lowe's, Target, Home Depot, ...) use
          mix-blend-mode: multiply/darken/color-burn so a white photo
          background disappears into a light-gray card. Once the card is
@@ -163,6 +188,12 @@
     const inv = `invert(1) hue-rotate(180deg)${adj ? " " + adj : ""}`;
     return `
       html { filter: ${inv} !important; background: #ffffff !important; color-scheme: dark !important; }
+      /* Dark scrollbars. The page inversion also flips scrollbar colours,
+         so these are the inverse of the dark thumb/track. */
+      html { scrollbar-color: #c1c1bf #e7e7e6; }
+      ::-webkit-scrollbar { width: 12px; height: 12px; }
+      ::-webkit-scrollbar-thumb { background: #c1c1bf !important; border-radius: 6px; }
+      ::-webkit-scrollbar-track { background: #e7e7e6 !important; }
       /* iframes are NOT re-inverted: embedded light content should darken
          with the page, and subframes skip theming in Filter mode so
          nothing double-inverts. Photos/video are re-inverted to normal. */
@@ -178,147 +209,421 @@
   }
 
   // ---------- hover backgrounds ----------
-  const HOVER_BG = "#242424";
   let hoverOverrides = "";
+  const colorCache = new Map();
+  const transformCache = new Map();
+  const externalSheets = new Map();
+  let cssVars = new Map();
+  const STATE_VARS = {
+    "background-color": "--dw-state-bg",
+    "background-image": "--dw-state-image",
+    "color": "--dw-state-fg",
+    "border-color": "--dw-state-border"
+  };
+
+  function cachedMap(map, key, value) {
+    if (map.size >= 2000) map.delete(map.keys().next().value);
+    map.set(key, value);
+    return value;
+  }
+
+  // The same source colour and role always produce the same result.
+  function mapColor(role, c) {
+    if (!c) return null;
+    const key = [role, BASE_L, c.r, c.g, c.b, c.a].join("|");
+    if (transformCache.has(key)) return transformCache.get(key);
+    const { s, l } = rgbToHsl(c.r, c.g, c.b);
+    let out = null;
+    if (role === "background-color") {
+      if (c.a > 0.05 && l > 0.45 && (s < 0.6 || l > 0.68)) out = darkenBg(c);
+    } else if (role === "gradient") {
+      if (l > 0.45) out = darkenBg(c);
+    } else if (role === "color") {
+      if (l < 0.5) out = lightenText(c);
+    } else if (role === "border-color") {
+      if (c.a > 0.05 && l > 0.6 && s < 0.4) out = "#2e2e30";
+    }
+    return cachedMap(transformCache, key, out);
+  }
+
+  function sourceColorString(c) {
+    return c.a < 1
+      ? "rgba(" + [c.r, c.g, c.b, c.a].join(",") + ")"
+      : "rgb(" + [c.r, c.g, c.b].join(",") + ")";
+  }
+
+  let colorCanvas = null;
   function parseCssColor(str) {
     if (!str) return null;
     str = str.trim().toLowerCase();
-    if (str === "white") return { r: 255, g: 255, b: 255, a: 1 };
-    let m = /^#([0-9a-f]{3,8})$/.exec(str);
-    if (m) {
-      let h = m[1];
-      if (h.length === 3 || h.length === 4) h = h.split("").map(ch => ch + ch).join("");
-      if (h.length !== 6 && h.length !== 8) return null;
-      return { r: parseInt(h.slice(0, 2), 16), g: parseInt(h.slice(2, 4), 16), b: parseInt(h.slice(4, 6), 16), a: h.length === 8 ? parseInt(h.slice(6, 8), 16) / 255 : 1 };
+    if (colorCache.has(str)) return colorCache.get(str);
+    let result = null;
+    const rgb = /^rgba?\(/.test(str) ? parseRGB(str) : null;
+    if (rgb) result = rgb;
+    else {
+      let m = /^#([0-9a-f]{3,8})$/.exec(str);
+      if (m) {
+        let h = m[1];
+        if (h.length === 3 || h.length === 4) h = h.split("").map(ch => ch + ch).join("");
+        if (h.length === 6 || h.length === 8) {
+          result = {
+            r: parseInt(h.slice(0, 2), 16), g: parseInt(h.slice(2, 4), 16),
+            b: parseInt(h.slice(4, 6), 16), a: h.length === 8 ? parseInt(h.slice(6, 8), 16) / 255 : 1
+          };
+        }
+      } else if (!["inherit", "initial", "unset", "revert", "revert-layer", "currentcolor", "none", "transparent"].includes(str)) {
+        try {
+          if (CSS.supports("color", str)) {
+            if (!colorCanvas) {
+              const canvas = document.createElement("canvas");
+              canvas.width = canvas.height = 1;
+              colorCanvas = canvas.getContext("2d", { willReadFrequently: true });
+            }
+            if (colorCanvas) {
+              colorCanvas.clearRect(0, 0, 1, 1);
+              colorCanvas.fillStyle = "rgba(0, 0, 0, 0)";
+              colorCanvas.fillStyle = str;
+              colorCanvas.fillRect(0, 0, 1, 1);
+              const d = colorCanvas.getImageData(0, 0, 1, 1).data;
+              result = { r: d[0], g: d[1], b: d[2], a: d[3] / 255 };
+            }
+          }
+        } catch (e) {}
+      } else if (str === "transparent") {
+        result = { r: 0, g: 0, b: 0, a: 0 };
+      }
     }
-    const rgb = parseRGB(str);
-    if (rgb) return rgb;
-    // Named colours / hsl(): resolve through the browser.
-    try {
-      const probe = document.createElement("span");
-      probe.style.color = str;
-      if (!probe.style.color) return null;
-      probe.style.display = "none";
-      (document.body || document.documentElement).appendChild(probe);
-      const c = parseRGB(getComputedStyle(probe).color);
-      probe.remove();
-      return c;
-    } catch (e) { return null; }
+    return cachedMap(colorCache, str, result);
   }
-  function lightOpaque(c) {
-    if (!c || c.a < 0.5) return false;
-    return rgbToHsl(c.r, c.g, c.b).l > 0.6;
+
+  // Split on a delimiter outside parentheses, brackets and quoted strings.
+  function splitCss(str, delimiter) {
+    const out = [];
+    let depth = 0, quote = "", start = 0;
+    for (let i = 0; i < str.length; i++) {
+      const ch = str[i];
+      if (ch === String.fromCharCode(92)) { i++; continue; }
+      if (quote) { if (ch === quote) quote = ""; continue; }
+      if (ch === '"' || ch === "'") { quote = ch; continue; }
+      if (ch === "(" || ch === "[") depth++;
+      else if (ch === ")" || ch === "]") depth = Math.max(0, depth - 1);
+      else if (!depth && (delimiter === " " ? /\s/.test(ch) : ch === delimiter)) {
+        out.push(str.slice(start, i).trim());
+        start = i + 1;
+      }
+    }
+    out.push(str.slice(start).trim());
+    return out.filter(Boolean);
   }
-  function bgFromStyle(st) {
-    const bc = st.getPropertyValue("background-color");
-    if (bc) return parseCssColor(bc);
-    const b = st.getPropertyValue("background");
-    if (!b || /url\(|gradient/i.test(b)) return null;
-    // First colour token in the shorthand.
-    const m = /(#[0-9a-f]{3,8}|rgba?\([^)]*\)|hsla?\([^)]*\)|\b[a-z]+\b)/i.exec(b);
-    return m ? parseCssColor(m[1]) : null;
+
+  function resolveVars(str, local, depth = 0) {
+    if (!str || depth > 10 || !str.includes("var(")) return str;
+    let out = "", i = 0;
+    while (i < str.length) {
+      const at = str.indexOf("var(", i);
+      if (at < 0) { out += str.slice(i); break; }
+      out += str.slice(i, at);
+      let j = at + 4, level = 1;
+      for (; j < str.length && level; j++) {
+        if (str[j] === "(") level++;
+        else if (str[j] === ")") level--;
+      }
+      if (level) return str;
+      const inner = str.slice(at + 4, j - 1);
+      const parts = splitCss(inner, ",");
+      const name = parts[0];
+      const comma = inner.indexOf(",");
+      const fallback = comma >= 0 ? inner.slice(comma + 1).trim() : "";
+      let value = local && local.has(name) ? local.get(name) : undefined;
+      if (value === undefined) {
+        try { value = getComputedStyle(document.documentElement).getPropertyValue(name).trim(); } catch (e) {}
+      }
+      if (!value || depth === 99) value = cssVars.get(name);
+      if (!value) value = fallback;
+      out += resolveVars(value || "", local, depth + 1);
+      i = j;
+    }
+    return resolveVars(out, local, depth + 1);
   }
-  // Stylesheet rules with :hover that paint a light background are
-  // rewritten with the same selector and a graphite background.
-  function collectHoverRules(rules, out) {
+
+  function stateColor(str, local) {
+    if (!str) return null;
+    return parseCssColor(resolveVars(str, local).trim());
+  }
+
+  function gradientColor(str, local) {
+    const value = resolveVars(str || "", local);
+    if (!/gradient\(/i.test(value)) return null;
+    const body = value.slice(value.indexOf("(") + 1);
+    const tokens = body.match(/#[0-9a-fA-F]{3,8}\b|(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\([^()]*\)|\b[a-zA-Z]+\b/g) || [];
+    for (const t of tokens) {
+      const c = parseCssColor(t);
+      if (c) return c;
+    }
+    return null;
+  }
+
+  function backgroundFromState(st, local) {
+    let bc = st.getPropertyValue("background-color");
+    let image = st.getPropertyValue("background-image");
+    const shorthand = st.getPropertyValue("background");
+    if ((!bc || bc === "initial" || bc === "") && shorthand) {
+      const resolved = resolveVars(shorthand, local);
+      if (!/url\(|gradient\(/i.test(resolved)) {
+        for (const token of splitCss(resolved, " ")) {
+          const c = stateColor(token, local);
+          if (c) { bc = token; break; }
+        }
+      }
+      if (!image && /gradient\(/i.test(resolved)) image = resolved;
+    }
+    const grad = image && /gradient\(/i.test(resolveVars(image, local)) ? gradientColor(image, local) : null;
+    return {
+      color: bc && bc !== "initial" ? stateColor(bc, local) : null,
+      gradient: grad
+    };
+  }
+
+  const STATE_SELECTOR = /:(?:hover|focus|focus-visible|focus-within|active)(?![\w-])|\.(?:hover|hovered|is-hover|is-hovered|focus|focused|is-focus|is-focused)(?![\w-])/i;
+
+  function combineSelector(parent, child) {
+    const p = splitCss(parent, ",").length > 1 ? ":is(" + parent + ")" : parent;
+    return child.includes("&") ? child.split("&").join(p) : p + " " + child;
+  }
+
+  function groupPrefix(rule) {
+    const type = rule.constructor && rule.constructor.name;
+    if (type === "CSSMediaRule") return "@media " + rule.conditionText;
+    if (type === "CSSSupportsRule") return "@supports " + rule.conditionText;
+    if (type === "CSSContainerRule") {
+      const text = rule.cssText || "";
+      return text.slice(0, text.indexOf("{")).trim();
+    }
+    return "";
+  }
+
+  function collectStateRules(rules, out, parent = "", parentVars = null) {
     for (const rule of rules) {
-      if (rule.selectorText && rule.style) {
-        if (!rule.selectorText.includes(":hover")) continue;
-        const c = bgFromStyle(rule.style);
-        if (!lightOpaque(c)) continue;
-        const sels = rule.selectorText.split(",").map(x => x.trim()).filter(x => x.includes(":hover"));
-        if (sels.length) out.push(`${sels.join(", ")} { background-color: ${HOVER_BG} !important; background-image: none !important; }`);
+      if (rule.selectorText !== undefined && rule.style) {
+        const selectors = splitCss(rule.selectorText, ",").map(x => parent ? combineSelector(parent, x) : x);
+        const selector = selectors.join(", ");
+        let local = parentVars;
+        for (let i = 0; i < rule.style.length; i++) {
+          const prop = rule.style[i];
+          if (prop.startsWith("--") && !prop.startsWith("--dw-")) {
+            if (local === parentVars) local = new Map(parentVars || []);
+            local.set(prop, rule.style.getPropertyValue(prop).trim());
+          }
+        }
+        const states = selectors.filter(x => STATE_SELECTOR.test(x));
+        if (states.length) {
+          const st = rule.style;
+          const decls = [];
+          const bg = backgroundFromState(st, local);
+          let bgOut = null;
+          if (bg.gradient) {
+            bgOut = mapColor("gradient", bg.gradient) || sourceColorString(bg.gradient);
+            decls.push("--dw-state-image: none !important; background-image: none !important;");
+          } else if (bg.color) {
+            bgOut = mapColor("background-color", bg.color) || sourceColorString(bg.color);
+          }
+          if (bgOut) decls.push("--dw-state-bg: " + bgOut + " !important;");
+
+          const fg = stateColor(st.getPropertyValue("color"), local);
+          if (fg) {
+            const mapped = mapColor("color", fg) || sourceColorString(fg);
+            decls.push("--dw-state-fg: " + mapped + " !important;");
+          }
+
+          const borders = ["top", "right", "bottom", "left"].map(side => {
+            const c = stateColor(st.getPropertyValue("border-" + side + "-color"), local);
+            return c ? (mapColor("border-color", c) || sourceColorString(c)) : "";
+          });
+          borders.forEach((c, i) => {
+            if (c) decls.push("--dw-state-border-" + ["top", "right", "bottom", "left"][i] + ": " + c + " !important;");
+          });
+          const outline = stateColor(st.getPropertyValue("outline-color"), local);
+          if (outline && mapColor("border-color", outline)) {
+            decls.push("outline-color: " + mapColor("border-color", outline) + " !important;");
+          }
+
+          if (decls.length) {
+            for (const sel of states) {
+              const normal = [];
+              const pseudo = /(::?(?:before|after|marker|placeholder|selection|first-line|first-letter)(?:\b).*)$/i.exec(sel);
+              const withPseudo = extra => pseudo
+                ? sel.slice(0, pseudo.index) + extra + pseudo[1]
+                : sel + extra;
+              // Direct declarations handle elements that had no resting override.
+              if (bgOut) normal.push("background-color: " + bgOut + " !important;");
+              for (const d of decls) normal.push(d);
+              borders.forEach((c, i) => {
+                if (c) normal.push("border-" + ["top", "right", "bottom", "left"][i] + "-color: " + c + " !important;");
+              });
+              const target = withPseudo(":not(html, body)");
+              if (normal.length) out.push(target + " { " + normal.join(" ") + " }");
+              if (fg) {
+                const mapped = mapColor("color", fg) || sourceColorString(fg);
+                out.push(withPseudo(":not(html, body, a:any-link, a:any-link *)") + " { color: " + mapped + " !important; }");
+              }
+            }
+          }
+        }
+        if (rule.cssRules && rule.cssRules.length) collectStateRules(rule.cssRules, out, selector, local);
       } else if (rule.cssRules && !(rule instanceof CSSKeyframesRule)) {
-        try { collectHoverRules(rule.cssRules, out); } catch (e) {}
+        const inner = [];
+        try { collectStateRules(rule.cssRules, inner, parent, parentVars); } catch (e) {}
+        if (inner.length) {
+          const prefix = groupPrefix(rule);
+          if (prefix) out.push(prefix + " { " + inner.join("\n") + " }");
+          else out.push(...inner);
+        }
       }
     }
   }
+
+  let readingSheets = null;
+  function fetchExternalSheet(url) {
+    if (externalSheets.has(url)) return;
+    const entry = { sheet: null, pending: true };
+    externalSheets.set(url, entry);
+    let request;
+    try {
+      if (chrome.runtime && chrome.runtime.sendMessage) {
+        request = Promise.resolve(chrome.runtime.sendMessage({ type: "dw-fetch-css", url }));
+      } else request = Promise.resolve(null);
+    } catch (e) { request = Promise.resolve(null); }
+    request.then(async response => {
+      let text = response && typeof response.text === "string" ? response.text : null;
+      if (text === null) {
+        try {
+          const r = await fetch(url, { credentials: "omit" });
+          if (r.ok) text = await r.text();
+        } catch (e) {}
+      }
+      if (text !== null) {
+        // Resolve relative @import URLs against the stylesheet that contains them.
+        text = text.replace(/@import\s+(?:url\(\s*)?["']?([^"')\s;]+)["']?\s*\)?/gi, (all, ref) => {
+          try { return "@import url(\"" + new URL(ref, url).href + "\")"; } catch (e) { return all; }
+        });
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync(text);
+        entry.sheet = sheet;
+      }
+    }).catch(() => {}).finally(() => {
+      entry.pending = false;
+      if (entry.sheet) refreshHoverOverrides();
+    });
+  }
+
+  function readStateSheet(sheet, out) {
+    if (!sheet || sheet.disabled || readingSheets.has(sheet)) return;
+    readingSheets.add(sheet);
+    if (sheet.ownerNode && (injectedStyles.includes(sheet.ownerNode) || String(sheet.ownerNode.id || "").startsWith("dark-wrider-"))) return;
+    let rules = null;
+    try { rules = sheet.cssRules; } catch (e) {
+      if (sheet.href && /^https?:/i.test(sheet.href)) {
+        fetchExternalSheet(sheet.href);
+        const entry = externalSheets.get(sheet.href);
+        if (entry && entry.sheet) { try { rules = entry.sheet.cssRules; } catch (err) {} }
+      }
+    }
+    if (!rules) return;
+    for (const rule of rules) {
+      try {
+        if (rule.styleSheet || (rule.href && rule.constructor.name === "CSSImportRule")) {
+          const inner = [];
+          if (rule.styleSheet) readStateSheet(rule.styleSheet, inner);
+          else if (rule.href && /^https?:/i.test(rule.href)) {
+            fetchExternalSheet(rule.href);
+            const entry = externalSheets.get(rule.href);
+            if (entry && entry.sheet) readStateSheet(entry.sheet, inner);
+          }
+          const media = rule.media && rule.media.mediaText;
+          if (inner.length) {
+            if (media) out.push("@media " + media + " { " + inner.join("\n") + " }");
+            else out.push(...inner);
+          }
+        } else {
+          collectStateRules([rule], out);
+        }
+      } catch (e) {}
+    }
+  }
+
   function buildHoverOverrides() {
+    syncOledBase();
+    const sheets = [...document.styleSheets, ...(document.adoptedStyleSheets || [])].filter(sheet =>
+      !sheet.disabled && !(sheet.ownerNode && (injectedStyles.includes(sheet.ownerNode) ||
+      String(sheet.ownerNode.id || "").startsWith("dark-wrider-"))));
+    cssVars = new Map();
+    const seen = new Set();
+    const gather = rules => {
+      if (!rules) return;
+      for (const rule of rules) {
+        try {
+          if (rule.style) {
+            for (let i = 0; i < rule.style.length; i++) {
+              const p = rule.style[i];
+              if (p.startsWith("--") && !p.startsWith("--dw-")) cssVars.set(p, rule.style.getPropertyValue(p).trim());
+            }
+          }
+          if (rule.cssRules) gather(rule.cssRules);
+          if (rule.styleSheet && !seen.has(rule.styleSheet)) {
+            seen.add(rule.styleSheet);
+            gather(rule.styleSheet.cssRules);
+          }
+        } catch (e) {}
+      }
+    };
+    for (const sheet of sheets) { try { gather(sheet.cssRules); } catch (e) {} }
+    for (const entry of externalSheets.values()) {
+      if (entry.sheet) { try { gather(entry.sheet.cssRules); } catch (e) {} }
+    }
     const out = [];
-    for (const sheet of document.styleSheets) {
-      let rules;
-      try { rules = sheet.cssRules; } catch (e) { continue; } // cross-origin
-      if (!rules) continue;
-      try { collectHoverRules(rules, out); } catch (e) {}
+    readingSheets = new Set();
+    for (const sheet of sheets) {
+      const inner = [];
+      readStateSheet(sheet, inner);
+      const media = sheet.media && sheet.media.mediaText;
+      if (inner.length && media && media !== "all") out.push("@media " + media + " { " + inner.join("\n") + " }");
+      else out.push(...inner);
     }
-    for (const sheet of document.adoptedStyleSheets || []) {
-      try { collectHoverRules(sheet.cssRules, out); } catch (e) {}
-    }
-    hoverOverrides = out.join("\n      ");
+    readingSheets = null;
+    hoverOverrides = out.join("\n");
+  }
+
+  function dynamicActive() {
+    return isActive && !!currentKey && currentKey.startsWith("dynamic|");
   }
   function refreshHoverOverrides() {
-    if (!currentKey || !currentKey.startsWith("dynamic|")) return;
+    if (!dynamicActive()) return;
     const before = hoverOverrides;
     buildHoverOverrides();
     if (before === hoverOverrides || !lastState) return;
-    const el = document.getElementById(STYLE_ID);
+    const el = injectedStyles.find(n => n.id === STYLE_ID);
     if (el) el.textContent = baseSheet(nrSettingsFor(lastState, HOST));
   }
   // Late-loaded stylesheets (SPAs) can add :hover rules after start.
   let hoverRefreshTimer = null;
   function scheduleHoverRefresh() {
-    if (hoverRefreshTimer) return;
-    hoverRefreshTimer = setTimeout(() => { hoverRefreshTimer = null; refreshHoverOverrides(); }, 500);
+    if (!dynamicActive() || hoverRefreshTimer) return;
+    hoverRefreshTimer = setTimeout(() => { hoverRefreshTimer = null; refreshHoverOverrides(); }, 100);
   }
-
-  // Cross-origin stylesheets can't be read, so also watch the hovered
-  // element chain: if :hover paints a light background there, pin it to
-  // graphite inline (restored on mouseout / when theming turns off).
-  const hoverFixed = new Map();
-  function hoverChain(target) {
-    const chain = [];
-    for (let n = target; n && n.nodeType === 1 && chain.length < 6; n = n.parentElement) {
-      chain.push(n);
-      if (n.tagName === "TR" || n.tagName === "TABLE") break;
-    }
-    // A hovered row paints its cells too (tr:hover td).
-    const tr = target && target.closest ? target.closest("tr") : null;
-    if (tr) for (const cell of tr.children) if (cell.tagName === "TD" || cell.tagName === "TH") chain.push(cell);
-    return chain;
+  function sheetLoaded(e) {
+    const t = e.target;
+    if (t && t.tagName === "LINK") scheduleHoverRefresh();
   }
-  function onHoverOver(e) {
-    if (!currentKey || !currentKey.startsWith("dynamic|")) return;
-    for (const el of hoverChain(e.target)) {
-      if (hoverFixed.has(el)) continue;
-      const c = parseRGB(getComputedStyle(el).backgroundColor);
-      if (!lightOpaque(c)) continue;
-      hoverFixed.set(el, { value: el.style.getPropertyValue("background-color"), priority: el.style.getPropertyPriority("background-color") });
-      el.style.setProperty("background-color", HOVER_BG, "important");
-      ownStyles.set(el, el.getAttribute("style"));
-    }
-  }
-  function releaseHover(el) {
-    const o = hoverFixed.get(el);
-    if (!o) return;
-    hoverFixed.delete(el);
-    if (o.value) el.style.setProperty("background-color", o.value, o.priority);
-    else el.style.removeProperty("background-color");
-    ownStyles.set(el, el.getAttribute("style"));
-    // Let the resting scan re-evaluate this element.
-    scanned.delete(el);
-    enqueue([el]);
-  }
-  function onHoverOut(e) {
-    if (!hoverFixed.size) return;
-    const to = e.relatedTarget;
-    for (const el of [...hoverFixed.keys()]) {
-      if (to && (el === to || el.contains(to) || (el.parentElement && el.parentElement.contains(to) && el.tagName === "TD"))) continue;
-      releaseHover(el);
-    }
-  }
-  let hoverListening = false;
+  let sheetListening = false;
   function startHoverWatch() {
-    if (hoverListening) return;
-    hoverListening = true;
-    document.addEventListener("mouseover", onHoverOver, true);
-    document.addEventListener("mouseout", onHoverOut, true);
+    if (sheetListening) return;
+    sheetListening = true;
+    document.addEventListener("load", sheetLoaded, true);
   }
   function stopHoverWatch() {
-    for (const el of [...hoverFixed.keys()]) releaseHover(el);
-    if (!hoverListening) return;
-    hoverListening = false;
-    document.removeEventListener("mouseover", onHoverOver, true);
-    document.removeEventListener("mouseout", onHoverOut, true);
+    if (!sheetListening) return;
+    sheetListening = false;
+    document.removeEventListener("load", sheetLoaded, true);
   }
 
   // ---------- filter mode: neutralise pale blue chrome ----------
@@ -344,11 +649,14 @@
     all();
     if (chromeObserver) return;
     let pending = false;
-    chromeObserver = new MutationObserver(() => {
+    const own = new MutationObserver(mutations => {
+      if (chromeObserver !== own || !isActive) return;
+      noteDarkThemeMutations(mutations);
       if (pending) return;
       pending = true;
-      scheduleIdle(() => { pending = false; if (chromeObserver) all(); });
+      scheduleIdle(() => { pending = false; if (chromeObserver === own && isActive) all(); });
     });
+    chromeObserver = own;
     chromeObserver.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style"] });
   }
   function clearChromeNeutralize() {
@@ -356,14 +664,7 @@
     for (const ref of chromeFixed) {
       const el = ref.deref();
       if (!el) continue;
-      const o = originals.get(el) || {};
-      const orig = o["background-color"];
-      if (orig) {
-        if (orig.value) el.style.setProperty("background-color", orig.value, orig.priority);
-        else el.style.removeProperty("background-color");
-      }
-      originals.delete(el);
-      ownStyles.delete(el);
+      restoreStyle(el);
       el.removeAttribute("data-dw-chrome");
     }
     chromeFixed.length = 0;
@@ -392,14 +693,95 @@
     (window.requestIdleCallback || (cb => requestAnimationFrame(() => cb())))(fn, { timeout: 200 });
   }
 
+  // Saving the whole attribute preserves shorthand declarations and
+  // distinguishes an absent style attribute from an empty one.
+  const styleSnapshots = new WeakMap();
+  let styleRefs = [];
+
+  function restoreAttribute(el, name, value) {
+    if (value === null) {
+      if (el.hasAttribute(name)) el.removeAttribute(name);
+    } else if (el.getAttribute(name) !== value) {
+      el.setAttribute(name, value);
+    }
+  }
+
+  function styleElement(attr) {
+    const d = document.createElement("span");
+    if (attr !== null) d.setAttribute("style", attr);
+    return d;
+  }
+
+  function declarations(d) {
+    const m = new Map();
+    for (let i = 0; i < d.style.length; i++) {
+      const prop = d.style[i];
+      m.set(prop, { value: d.style.getPropertyValue(prop), priority: d.style.getPropertyPriority(prop) });
+    }
+    return m;
+  }
+
+  // Preserve edits the site itself made while the page was themed.
+  function syncSiteStyle(el) {
+    const snap = styleSnapshots.get(el);
+    if (!snap) return;
+    const now = el.getAttribute("style");
+    if (now === snap.last) return;
+    const before = declarations(styleElement(snap.last));
+    const after = declarations(styleElement(now));
+    const base = styleElement(snap.original);
+    let changed = false;
+    for (const prop of new Set([...before.keys(), ...after.keys()])) {
+      const a = before.get(prop), b = after.get(prop);
+      if (a && b && a.value === b.value && a.priority === b.priority) continue;
+      changed = true;
+      if (b) base.style.setProperty(prop, b.value, b.priority);
+      else base.style.removeProperty(prop);
+    }
+    if (changed) {
+      snap.original = base.getAttribute("style");
+      if (!base.style.length && (now === null || snap.wasAbsent)) snap.original = null;
+    }
+    snap.last = now;
+  }
+
+  function beginStyleWrite(el) {
+    if (styleSnapshots.has(el)) {
+      syncSiteStyle(el);
+      return;
+    }
+    const attr = el.getAttribute("style");
+    styleSnapshots.set(el, { original: attr, last: attr, wasAbsent: attr === null });
+    styleRefs.push(new WeakRef(el));
+  }
+
+  function endStyleWrite(el) {
+    const attr = el.getAttribute("style");
+    const snap = styleSnapshots.get(el);
+    if (snap) snap.last = attr;
+    ownStyles.set(el, el.getAttribute("style"));
+  }
+
+  function restoreStyle(el) {
+    const snap = styleSnapshots.get(el);
+    if (snap) {
+      syncSiteStyle(el);
+      restoreAttribute(el, "style", snap.original);
+      styleSnapshots.delete(el);
+    }
+    originals.delete(el);
+    ownStyles.delete(el);
+  }
+
   function setProp(el, prop, value) {
+    beginStyleWrite(el);
     let o = originals.get(el);
     if (!o) { o = {}; originals.set(el, o); }
     if (!(prop in o)) {
       o[prop] = { value: el.style.getPropertyValue(prop), priority: el.style.getPropertyPriority(prop) };
     }
     el.style.setProperty(prop, value, "important");
-    ownStyles.set(el, el.getAttribute("style"));
+    endStyleWrite(el);
   }
 
   // Blend modes that multiply/darken a photo against the surface behind
@@ -438,6 +820,63 @@
     return touched;
   }
 
+  const BORDER_SIDES = ["top", "right", "bottom", "left"];
+  let mappedStyles = new WeakMap();
+
+  function keepMapped(el, prop) {
+    const m = mappedStyles.get(el);
+    if (!m || !m[prop]) return false;
+    const kept = el.style.getPropertyValue(prop) === m[prop].written &&
+      el.style.getPropertyPriority(prop) === "important";
+    if (!kept) delete m[prop];
+    return kept;
+  }
+
+  function setMapped(el, prop, mapped) {
+    let value = mapped;
+    if (prop === "background-color") value = "var(--dw-state-bg, " + mapped + ")";
+    else if (prop === "background-image") value = "var(--dw-state-image, " + mapped + ")";
+    else if (prop === "color") value = "var(--dw-state-fg, " + mapped + ")";
+    else if (prop.startsWith("border-")) {
+      const side = prop.split("-")[1];
+      value = "var(--dw-state-border-" + side + ", " + mapped + ")";
+    }
+    setProp(el, prop, value);
+    let m = mappedStyles.get(el);
+    if (!m) { m = {}; mappedStyles.set(el, m); }
+    m[prop] = { source: mapped, written: el.style.getPropertyValue(prop) };
+  }
+
+  // An element first seen during hover/focus already shows the interactive
+  // colour. Map its resting colours once that state ends.
+  let deferredInteractive = new Set();
+  let deferredTimer = null;
+  function deferInteractive(el) {
+    deferredInteractive.add(el);
+    if (deferredTimer) return;
+    deferredTimer = setTimeout(function check() {
+      deferredTimer = null;
+      if (!dynamicActive()) { deferredInteractive.clear(); return; }
+      const ready = [];
+      for (const n of deferredInteractive) {
+        if (!n.isConnected) { deferredInteractive.delete(n); continue; }
+        if (!hasInteractiveColor(getComputedStyle(n))) {
+          deferredInteractive.delete(n);
+          scanned.delete(n);
+          ready.push(n);
+        }
+      }
+      if (ready.length) enqueue(ready);
+      if (deferredInteractive.size) deferredTimer = setTimeout(check, 400);
+    }, 400);
+  }
+  function hasInteractiveColor(cs) {
+    return ["--dw-state-bg", "--dw-state-image", "--dw-state-fg",
+      "--dw-state-border-top", "--dw-state-border-right",
+      "--dw-state-border-bottom", "--dw-state-border-left"]
+      .some(name => cs.getPropertyValue(name).trim() !== "");
+  }
+
   function fixElement(el) {
     if (!el || el.nodeType !== 1 || scanned.has(el)) return;
     if (SKIP.has(el.tagName)) {
@@ -452,38 +891,53 @@
     // The site may have rewritten its style attribute since our last
     // visit; our recorded write is stale if so.
     if (ownStyles.has(el) && ownStyles.get(el) !== el.getAttribute("style")) ownStyles.delete(el);
-    const bg = parseRGB(cs.backgroundColor);
-    if (bg && bg.a > 0.05) {
-      const { s, l } = rgbToHsl(bg.r, bg.g, bg.b);
-      // Darken light backgrounds; very light saturated ones too (pale
-      // yellow banners), but leave saturated mid-tone brand buttons.
-      if (l > 0.45 && (s < 0.6 || l > 0.68)) { setProp(el, "background-color", darkenBg(bg)); touched = true; }
-    }
-    if (cs.backgroundImage && cs.backgroundImage.includes("gradient")) {
-      const stop = parseRGB(cs.backgroundImage);
-      if (stop && rgbToHsl(stop.r, stop.g, stop.b).l > 0.45) {
-        setProp(el, "background-image", "none");
-        setProp(el, "background-color", darkenBg(stop));
-        touched = true;
+    syncOledBase();
+
+    // A class or attribute change must not turn an already mapped colour,
+    // or the current interactive colour, into a new resting colour.
+    if (keepMapped(el, "background-color")) {
+      touched = true;
+    } else {
+      const stateBg = cs.getPropertyValue("--dw-state-bg").trim();
+      const bg = parseRGB(cs.backgroundColor);
+      if (!stateBg && bg && bg.a > 0.05) {
+        const mapped = mapColor("background-color", bg);
+        if (mapped) { setMapped(el, "background-color", mapped); touched = true; }
+      }
+      if (!stateBg && cs.backgroundImage && cs.backgroundImage.includes("gradient")) {
+        const stop = parseRGB(cs.backgroundImage) || gradientColor(cs.backgroundImage, null);
+        const mapped = stop && mapColor("gradient", stop);
+        if (mapped) {
+          setMapped(el, "background-image", "none");
+          setMapped(el, "background-color", mapped);
+          touched = true;
+        }
       }
     }
-    const fg = parseRGB(cs.color);
-    if (fg) {
-      const { l } = rgbToHsl(fg.r, fg.g, fg.b);
-      if (l < 0.5) {
-        // Lighten dark text, saturated included (dark blue links, red
-        // errors) — hue is preserved, saturation capped in lightenText.
+    if (keepMapped(el, "background-image")) touched = true;
+
+    if (keepMapped(el, "color")) {
+      touched = true;
+    } else if (!cs.getPropertyValue("--dw-state-fg").trim()) {
+      const fg = parseRGB(cs.color);
+      const mapped = fg && mapColor("color", fg);
+      if (mapped) {
         // Hyperlinks are forced white by the stylesheet; don't pin a
         // lightened hue inline (inline !important would beat it).
         const link = el.closest ? el.closest("a:any-link") : null;
-        if (!link) { setProp(el, "color", lightenText(fg)); touched = true; }
+        if (!link) { setMapped(el, "color", mapped); touched = true; }
       }
     }
-    const bc = parseRGB(cs.borderTopColor);
-    if (bc && bc.a > 0.05) {
-      const { s, l } = rgbToHsl(bc.r, bc.g, bc.b);
-      if (l > 0.6 && s < 0.4) { setProp(el, "border-color", "#2e2e30"); touched = true; }
+    let keptBorder = false;
+    for (const side of BORDER_SIDES) {
+      const prop = "border-" + side + "-color";
+      if (keepMapped(el, prop)) { keptBorder = true; continue; }
+      if (cs.getPropertyValue("--dw-state-border-" + side).trim()) continue;
+      const bc = parseRGB(cs.getPropertyValue(prop));
+      const mapped = bc && mapColor("border-color", bc);
+      if (mapped) { setMapped(el, prop, mapped); keptBorder = true; }
     }
+    if (keptBorder) touched = true;
     if (el.namespaceURI === "http://www.w3.org/2000/svg") {
       for (const prop of ["fill", "stroke"]) {
         const c = parseRGB(cs.getPropertyValue(prop));
@@ -496,6 +950,10 @@
     if (fixButtonOutline(el, cs)) touched = true;
     if (fixWrapperBlend(el, cs)) touched = true;
     if (touched) markFixed(el);
+    if (hasInteractiveColor(cs) &&
+        (!mappedStyles.get(el) || !mappedStyles.get(el)["background-color"] ||
+         !mappedStyles.get(el)["color"] ||
+         BORDER_SIDES.some(side => !mappedStyles.get(el)["border-" + side + "-color"]))) deferInteractive(el);
     if (el.shadowRoot) enqueue(el.shadowRoot.querySelectorAll("*"));
   }
 
@@ -532,6 +990,7 @@
   }
 
   function enqueue(nodes) {
+    if (!dynamicActive()) return;
     for (const n of nodes) if (n.nodeType === 1 && !scanned.has(n)) queue.push(n);
     pump();
   }
@@ -541,6 +1000,7 @@
     const token = scanToken;
     const step = () => {
       if (token !== scanToken) return;
+      if (!dynamicActive()) { queue = []; pumping = false; return; }
       const batch = queue.splice(0, CHUNK);
       for (const el of batch) fixElement(el);
       if (token !== scanToken) return;
@@ -551,8 +1011,10 @@
   }
 
   function startObserver() {
-    if (observer) return;
-    observer = new MutationObserver(mutations => {
+    if (observer || !dynamicActive()) return;
+    const own = new MutationObserver(mutations => {
+      if (observer !== own || !dynamicActive()) return;
+      noteDarkThemeMutations(mutations);
       const fresh = [];
       const restyle = new Set();
       for (const m of mutations) {
@@ -562,7 +1024,7 @@
           // Sites toggle classes/styles/disabled on existing nodes (error
           // banners appearing, inputs becoming disabled). Those nodes were
           // scanned once already, so re-check them and their subtree.
-          if (t.nodeType === 1) restyle.add(t);
+          if (t.nodeType === 1 && t.tagName !== "STYLE" && t.tagName !== "LINK") restyle.add(t);
           continue;
         }
         for (const node of m.addedNodes) {
@@ -571,8 +1033,14 @@
           if (node.querySelectorAll) fresh.push(...node.querySelectorAll("*"));
         }
       }
-      if (mutations.some(m => m.type === "childList" && [...m.addedNodes].some(n =>
-          n.nodeType === 1 && (n.tagName === "STYLE" || n.tagName === "LINK" || (n.querySelector && n.querySelector("style,link")))))) {
+      if (mutations.some(m => {
+        if (injectedStyles.includes(m.target)) return false;
+        if (m.target && m.target.nodeName === "STYLE") return true;
+        if (m.type === "attributes") return m.target.tagName === "LINK" || m.target.tagName === "STYLE";
+        return m.type === "childList" && [...m.addedNodes, ...m.removedNodes].some(n =>
+          n.nodeType === 1 && !injectedStyles.includes(n) &&
+          (n.tagName === "STYLE" || n.tagName === "LINK" || (n.querySelector && n.querySelector("style,link"))));
+      })) {
         scheduleHoverRefresh();
       }
       if (restyle.size) {
@@ -580,47 +1048,54 @@
         for (const el of restyle) {
           redo.push(el);
           if (el.querySelectorAll) redo.push(...el.querySelectorAll("*"));
-          // A parent's class can change a child's background.
-          if (el.parentElement && el.parentElement !== document.documentElement) redo.push(el.parentElement);
         }
         for (const el of redo) scanned.delete(el);
         fresh.push(...redo);
       }
       if (fresh.length) enqueue(fresh);
+      // PDFs embedded after load (SPA viewers) still get the PDF sheet.
+      if (lastState && fresh.length && !injectedStyles.some(n => n.id === PDF_ID)) {
+        syncPdfSheet(lastState, nrSettingsFor(lastState, HOST), isActive);
+      }
     });
+    observer = own;
     // Attribute changes are watched too, but our own inline-style writes
     // are recognised via ownStyles so they can't cause a feedback loop.
     observer.observe(document.documentElement, {
       childList: true, subtree: true, attributes: true,
-      attributeFilter: ["class", "style", "disabled", "hidden", "readonly", "aria-disabled"]
+      attributeFilter: ["class", "style", "disabled", "hidden", "readonly", "aria-disabled", "href", "media"]
     });
   }
 
   function clearDynamic() {
     scanToken++;
+    mappedStyles = new WeakMap();
+    deferredInteractive.clear();
+    if (deferredTimer) { clearTimeout(deferredTimer); deferredTimer = null; }
     if (observer) { observer.disconnect(); observer = null; }
     queue = []; pumping = false; fixedCount = 0; scanned = new WeakSet();
     for (const ref of fixedRefs) {
       const el = ref.deref();
       if (!el) continue;
-      const o = originals.get(el) || {};
-      for (const [prop, orig] of Object.entries(o)) {
-        if (orig.value) el.style.setProperty(prop, orig.value, orig.priority);
-        else el.style.removeProperty(prop);
-      }
-      originals.delete(el);
-      ownStyles.delete(el);
+      restoreStyle(el);
       el.removeAttribute(ATTR);
     }
     fixedRefs = [];
+    // Include hover-only elements that the resting scan did not mark.
+    for (const ref of styleRefs) {
+      const el = ref.deref();
+      if (el && styleSnapshots.has(el)) restoreStyle(el);
+    }
+    styleRefs = [];
   }
 
+  let photoRefs = [];
   function tagPhotoBackgrounds() {
     const token = ++photoToken;
     const els = document.querySelectorAll("div,section,article,header,footer,li,a,span");
     let i = 0;
     const step = () => {
-      if (token !== photoToken) return;
+      if (token !== photoToken || !isActive) return;
       const end = Math.min(i + CHUNK, els.length);
       for (; i < end; i++) {
         const el = els[i];
@@ -628,7 +1103,11 @@
         const cs = getComputedStyle(el);
         if (cs.backgroundImage && cs.backgroundImage.includes("url(")) {
           const r = el.getBoundingClientRect();
-          if (r.width > 120 && r.height > 80) el.classList.add("dw-photo-bg");
+          if (r.width > 120 && r.height > 80) {
+            const original = el.getAttribute("class");
+            el.classList.add("dw-photo-bg");
+            photoRefs.push({ ref: new WeakRef(el), original, last: el.getAttribute("class") });
+          }
         }
       }
       if (token !== photoToken) return;
@@ -644,19 +1123,192 @@
   let applySeq = 0;
   let appliedOnce = false;
 
+  let engaged = false;
+  let injectedStyles = [];
+  let cancelPendingRun = null;
+  let cancelBodyWait = null;
+
   function remove() {
+    isActive = false;
+    stopDarkChecks();
     photoToken++;
-    for (const id of [STYLE_ID, CUSTOM_ID]) {
-      const el = document.getElementById(id);
-      if (el) el.remove();
+    if (hoverRefreshTimer) { clearTimeout(hoverRefreshTimer); hoverRefreshTimer = null; }
+    if (cancelPendingRun) { cancelPendingRun(); cancelPendingRun = null; }
+    if (cancelBodyWait) cancelBodyWait();
+    if (!engaged) {
+      currentKey = null;
+      return;
     }
-    document.querySelectorAll(".dw-photo-bg").forEach(el => el.classList.remove("dw-photo-bg"));
+    for (const el of injectedStyles) el.remove();
+    injectedStyles = [];
+    for (const item of photoRefs) {
+      const el = item.ref.deref();
+      if (!el) continue;
+      if (el.getAttribute("class") === item.last) restoreAttribute(el, "class", item.original);
+      else el.classList.remove("dw-photo-bg");
+    }
+    photoRefs = [];
     stopHoverWatch();
     clearChromeNeutralize();
     hoverOverrides = "";
     clearDynamic();
+    engaged = false;
     currentKey = null;
   }
+
+  // A native dark theme can appear after the first decision, for example
+  // when the body is still empty or a mail app finishes rendering.
+  let darkCheckTimer = null;
+  // ---------- PDF dark ----------
+  // Chrome's built-in PDF viewer is a privileged page extensions cannot
+  // script, so a bare .pdf tab cannot be themed from here. What can be
+  // themed: PDFs embedded in a page (<embed>/<object>/<iframe>), PDF
+  // documents the browser renders as a page, and pdf.js-style viewers
+  // whose pages are canvases. In Filter mode the page inversion already
+  // darkens embedded PDFs, so this sheet is Dynamic-only. The sheet is
+  // only added when the page actually contains a PDF, and it is tracked
+  // with the other injected styles so turning off removes it.
+  const PDF_SELECTOR = 'embed[type="application/pdf"], object[type="application/pdf"], ' +
+    'iframe[src$=".pdf"], iframe[src*=".pdf?"], iframe[src*=".pdf#"], ' +
+    '#viewerContainer .page canvas, .pdfViewer .page canvas';
+  function pageHasPdf() {
+    if (document.contentType === "application/pdf") return true;
+    try { return !!document.querySelector(PDF_SELECTOR); } catch (e) { return false; }
+  }
+  function pdfSheet(s) {
+    const adj = nrSliderFilterValue(s);
+    const inv = "invert(0.9) hue-rotate(180deg)" + (adj ? " " + adj : "");
+    const wholeDoc = document.contentType === "application/pdf";
+    const bg = oledOn() ? "#000000" : "#121212";
+    return "\n      embed[type=\"application/pdf\"], object[type=\"application/pdf\"],\n" +
+      "      iframe[src$=\".pdf\"], iframe[src*=\".pdf?\"], iframe[src*=\".pdf#\"]\n" +
+      "        { filter: " + inv + " !important; background: " + bg + " !important; }\n" +
+      "      #viewerContainer .page canvas, .pdfViewer .page canvas\n" +
+      "        { filter: " + inv + " !important; }" + (wholeDoc ? "\n      html { filter: " + inv + " !important; background: " + bg + " !important; }" : "");
+  }
+  function syncPdfSheet(state, s, active) {
+    const eligible = !!(active && state.pdfDark !== false && s.mode === "dynamic" && IS_TOP);
+    if (eligible && !document.body) schedulePdfRecheck();
+    const want = eligible && pageHasPdf();
+    const el = injectedStyles.find(n => n.id === PDF_ID);
+    if (!want) {
+      if (el) { el.remove(); injectedStyles = injectedStyles.filter(n => n !== el); }
+      return;
+    }
+    if (el) el.textContent = pdfSheet(s);
+    else addStyle(PDF_ID, pdfSheet(s));
+  }
+  // At document_start the body (and any embedded PDF) does not exist yet,
+  // so check again once the document has been parsed.
+  let pdfRecheckPending = false;
+  function schedulePdfRecheck() {
+    if (pdfRecheckPending || document.readyState !== "loading") return;
+    pdfRecheckPending = true;
+    document.addEventListener("DOMContentLoaded", () => {
+      pdfRecheckPending = false;
+      if (lastState && isActive) syncPdfSheet(lastState, nrSettingsFor(lastState, HOST), isActive);
+    }, { once: true });
+  }
+
+  let stopDarkLifecycle = null;
+
+  function stopDarkChecks() {
+    if (darkCheckTimer) { clearTimeout(darkCheckTimer); darkCheckTimer = null; }
+    if (stopDarkLifecycle) { stopDarkLifecycle(); stopDarkLifecycle = null; }
+  }
+
+  function automaticSkipAllowed() {
+    return !!(isActive && document.body && lastState && lastState.autoSkipDark &&
+      !nrExplicitOn(lastState, HOST));
+  }
+
+  function underlyingPageIsDark() {
+    const elements = new Set([document.documentElement, document.body]);
+    for (const [fx, fy] of [[0.5, 0.5], [0.65, 0.4], [0.35, 0.6], [0.5, 0.25], [0.75, 0.65]]) {
+      let el = document.elementFromPoint(innerWidth * fx, innerHeight * fy);
+      while (el) { elements.add(el); el = el.parentElement; }
+    }
+    const saved = [], sheets = [];
+    try {
+      // Synchronous inspection only: the browser does not paint this state.
+      for (const node of injectedStyles) {
+        if (node.sheet) {
+          sheets.push([node.sheet, node.sheet.disabled]);
+          node.sheet.disabled = true;
+        }
+      }
+      for (const el of elements) {
+        const snap = el && styleSnapshots.get(el);
+        if (!snap) continue;
+        syncSiteStyle(el);
+        saved.push([el, el.getAttribute("style")]);
+        restoreAttribute(el, "style", snap.original);
+      }
+      return pageIsAlreadyDark();
+    } finally {
+      for (const [el, attr] of saved) restoreAttribute(el, "style", attr);
+      for (const [sheet, disabled] of sheets) sheet.disabled = disabled;
+    }
+  }
+
+  function checkLateDark() {
+    if (!automaticSkipAllowed() || !underlyingPageIsDark()) return;
+    remove();
+    currentKey = "off";
+    isActive = false;
+    skippedDark = true;
+    writeFlashFlag(false);
+    if (IS_TOP) {
+      try { chrome.runtime.sendMessage({ type: "dw-state", active: false }).catch(() => {}); } catch (e) {}
+    }
+  }
+
+  function scheduleDarkCheck() {
+    if (darkCheckTimer || !automaticSkipAllowed()) return;
+    darkCheckTimer = setTimeout(() => {
+      darkCheckTimer = null;
+      checkLateDark();
+    }, 300);
+  }
+
+  function startDarkChecks() {
+    const listener = () => scheduleDarkCheck();
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", listener, { once: true });
+    if (document.readyState !== "complete") window.addEventListener("load", listener, { once: true });
+    stopDarkLifecycle = () => {
+      document.removeEventListener("DOMContentLoaded", listener);
+      window.removeEventListener("load", listener);
+    };
+  }
+
+  function noteDarkThemeMutations(mutations) {
+    if (!automaticSkipAllowed() || darkCheckTimer) return;
+    for (const m of mutations) {
+      if (m.type === "attributes") {
+        const t = m.target;
+        if (t !== document.documentElement && t !== document.body) continue;
+        if (m.attributeName === "style" && ownStyles.has(t) && ownStyles.get(t) === t.getAttribute("style")) continue;
+        scheduleDarkCheck();
+        return;
+      }
+      // Stylesheets added late can switch the whole page to a native theme.
+      if (m.type === "childList") {
+        for (const n of m.addedNodes) {
+          if (n.nodeType === 1 && (n.tagName === "STYLE" || n.tagName === "LINK") && !injectedStyles.includes(n)) {
+            scheduleDarkCheck();
+            return;
+          }
+        }
+      }
+    }
+  }
+
+  // Curated native-dark registry, checked before the sampler.
+  function curatedNativeDark() {
+    return nrCuratedNativeDark(HOST);
+  }
+
+  function oledOn() { return !!(lastState && nrOledFor(lastState, nrSettingsFor(lastState, HOST))); }
 
   function pageIsAlreadyDark() {
     if (!document.body) return false;
@@ -685,28 +1337,39 @@
 
   function waitForBody() {
     if (document.body) return Promise.resolve();
+    if (cancelBodyWait) cancelBodyWait();
     return new Promise(resolve => {
+      let done = false;
       const finish = () => {
-        if (!document.body) return;
+        if (done) return;
+        done = true;
         obs.disconnect();
+        clearTimeout(timer);
+        document.removeEventListener("DOMContentLoaded", finish);
+        if (cancelBodyWait === finish) cancelBodyWait = null;
         resolve();
       };
-      const obs = new MutationObserver(finish);
-      obs.observe(document.documentElement, { childList: true, subtree: true });
-      document.addEventListener("DOMContentLoaded", () => {
-        obs.disconnect();
-        resolve();
-      }, { once: true });
-      setTimeout(() => { obs.disconnect(); resolve(); }, 4000);
+      const obs = new MutationObserver(() => { if (document.body) finish(); });
+      obs.observe(document.documentElement || document, { childList: true, subtree: true });
+      document.addEventListener("DOMContentLoaded", finish, { once: true });
+      const timer = setTimeout(finish, 4000);
+      cancelBodyWait = finish;
     });
   }
 
+  function addStyle(id, text) {
+    const el = document.createElement("style");
+    el.id = id;
+    el.textContent = text;
+    (document.head || document.documentElement).appendChild(el);
+    injectedStyles.push(el);
+    engaged = true;
+    return el;
+  }
+
   function injectPreStyle() {
-    if (document.getElementById(STYLE_ID)) return;
-    const pre = document.createElement("style");
-    pre.id = STYLE_ID;
-    pre.textContent = "html{background:#121212!important;color-scheme:dark!important}";
-    (document.head || document.documentElement).appendChild(pre);
+    if (injectedStyles.some(el => el.id === STYLE_ID)) return;
+    addStyle(STYLE_ID, "html{background:" + (oledOn() ? "#000000" : "#121212") + "!important;color-scheme:dark!important}");
     currentKey = "pre";
   }
 
@@ -725,67 +1388,87 @@
     // site on in the popup always does something. Filter mode skips dark
     // pages too — inverting one turns it light.
     const alreadyActive = currentKey && currentKey !== "off" && currentKey !== "pre";
-    const explicitOn = !!(state.sites[HOST] && state.sites[HOST].enabled === true);
-    const skipDark = state.autoSkipDark && !alreadyActive && !explicitOn && pageIsAlreadyDark();
-    skippedDark = !!skipDark;
-    const inSchedule = nrWithinSchedule(state);
-    const active = state.globalEnabled && s.enabled && inSchedule && !skipDark &&
+    const explicitOn = nrExplicitOn(state, HOST);
+    const permitted = state.globalEnabled && s.enabled && nrWithinSchedule(state) &&
+      nrSystemAllows(state, systemDark()) &&
       // Subframes in Filter mode: the top page's inversion darkens the
       // frame; theming inside it as well would double-invert.
       (IS_TOP || s.mode !== "filter");
-    const key = active ? s.mode + "|" + (s.customCss || "") : "off";
+    // The curated registry is checked before the sampler.
+    const skipDark = state.autoSkipDark && !alreadyActive && !explicitOn &&
+      (curatedNativeDark() || pageIsAlreadyDark());
+    skippedDark = !!skipDark;
+    const active = permitted && !skipDark;
+    const key = active ? s.mode + "|" + (s.customCss || "") + (nrOledFor(state, s) ? "|oled" : "") : "off";
     isActive = !!active;
 
     if (key === currentKey) {
       // Only sliders moved: update the sheet text, no rescan. This was
       // the big Gmail slowdown — every slider tick used to rescan the page.
-      const el = document.getElementById(STYLE_ID);
+      const el = injectedStyles.find(n => n.id === STYLE_ID);
       if (el && active) el.textContent = s.mode === "filter" ? filterSheet(s) : baseSheet(s);
+      syncPdfSheet(state, s, active);
       writeFlashFlag(isActive);
       return;
     }
     remove();
+    isActive = !!active;
     currentKey = key;
     writeFlashFlag(isActive);
+    syncPdfSheet(state, s, active);
     if (!active) return;
 
-    const style = document.createElement("style");
-    style.id = STYLE_ID;
-    style.textContent = s.mode === "filter" ? filterSheet(s) : baseSheet(s);
-    (document.head || document.documentElement).appendChild(style);
-    if (s.customCss) {
-      const custom = document.createElement("style");
-      custom.id = CUSTOM_ID;
-      custom.textContent = s.customCss;
-      (document.head || document.documentElement).appendChild(custom);
-    }
+    if (s.mode === "dynamic") buildHoverOverrides();
+    addStyle(STYLE_ID, s.mode === "filter" ? filterSheet(s) : baseSheet(s));
+    if (s.customCss) addStyle(CUSTOM_ID, s.customCss);
     const run = () => {
-      if (currentKey !== key) return;
+      cancelPendingRun = null;
+      if (!isActive || currentKey !== key) return;
       if (s.mode === "dynamic") {
         buildHoverOverrides();
-        const st = document.getElementById(STYLE_ID);
+        const st = injectedStyles.find(n => n.id === STYLE_ID);
         if (st) st.textContent = baseSheet(s);
         enqueue(document.body.querySelectorAll("*")); startObserver(); startHoverWatch();
       }
       else { tagPhotoBackgrounds(); startChromeNeutralize(); }
+      startDarkChecks();
     };
     if (document.body) run();
-    else document.addEventListener("DOMContentLoaded", run, { once: true });
+    else {
+      document.addEventListener("DOMContentLoaded", run, { once: true });
+      cancelPendingRun = () => document.removeEventListener("DOMContentLoaded", run);
+    }
+  }
+
+  if (schemeQuery && schemeQuery.addEventListener) {
+    schemeQuery.addEventListener("change", () => {
+      if (!lastState) return;
+      // Follow-system reacts to live OS changes.
+      if (lastState.followSystem) loadAndApply();
+    });
   }
 
   let lastState = null;
   async function loadAndApply() {
     const seq = ++applySeq;
     try {
-      lastState = await nrLoadForHost(HOST);
+      const loaded = await nrLoadForHost(HOST);
       if (seq !== applySeq) return;
+      lastState = loaded;
+      // A newer settings load supersedes any earlier wait for the body.
+      if (cancelBodyWait) cancelBodyWait();
       const s = nrSettingsFor(lastState, HOST);
-      const explicitOn = !!(lastState.sites[HOST] && lastState.sites[HOST].enabled === true);
+      const explicitOn = nrExplicitOn(lastState, HOST);
       const maySkipDark = lastState.autoSkipDark && !explicitOn;
+      const permitted = !!(lastState.globalEnabled && s.enabled && nrWithinSchedule(lastState) &&
+        nrSystemAllows(lastState, systemDark()) &&
+        (IS_TOP || s.mode !== "filter"));
+      // Disabled, off-schedule and inherited Filter-mode frames leave the
+      // page alone immediately, without waiting or observing the document.
       // document_start has no <body> yet, so already-dark sampling would
       // always miss. Keep flash-prevention up, then judge once body exists.
-      if (maySkipDark && !document.body) {
-        if (lastState.globalEnabled && s.enabled && nrWithinSchedule(lastState) && (IS_TOP || s.mode !== "filter")) injectPreStyle();
+      if (permitted && maySkipDark && !document.body) {
+        injectPreStyle();
         await waitForBody();
         if (seq !== applySeq) return;
       }
@@ -798,27 +1481,19 @@
     } catch (e) {}
   }
 
-  // Anti-flash on reload for sites themed last time. Extension storage is
-  // invisible to the page. storage.session is not exposed to content
-  // scripts by default, so the flag lives in storage.local.
-  if (IS_TOP && HOST) {
-    try {
-      chrome.storage.local.get(FLASH_KEY).then(data => {
-        if (!appliedOnce && data && data[FLASH_KEY]) injectPreStyle();
-      }).catch(() => {});
-    } catch (e) {}
-  }
-
+  // Anti-flash now uses the current settings above. The old cached flag
+  // could be stale (for example after disabling a site with no tab open),
+  // and must not inject anything before those settings have been checked.
   loadAndApply();
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "sync") return;
     // Only react to the meta item or this page's own site item — moving a
     // slider for another site shouldn't touch this page.
-    if (changes[NR_META_KEY] || changes[NR_SITE_PREFIX + HOST]) loadAndApply();
+    if (changes[NR_META_KEY] || nrHostChain(HOST).some(h => changes[NR_SITE_PREFIX + h])) loadAndApply();
   });
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (msg && msg.type === "dw-get-state") {
-      sendResponse({ active: isActive, skippedDark, inSchedule: lastState ? nrWithinSchedule(lastState) : true });
+      sendResponse({ active: isActive, skippedDark, systemDark: systemDark(), inSchedule: lastState ? nrWithinSchedule(lastState) : true });
     }
   });
   // Schedule windows are time-based, so every frame must re-check — not

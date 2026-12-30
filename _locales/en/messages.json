@@ -1,0 +1,188 @@
+{
+  "appName": {
+    "message": "Dark Wrider — Dark Mode & Night Theme for Every Website"
+  },
+  "appDesc": {
+    "message": "Smart dark mode for every website with per-site engines, theme presets, auto scheduling & image protection. 100% free & local."
+  },
+  "cmdToggleSite": {
+    "message": "Toggle Dark Wrider for the current site"
+  },
+  "cmdToggleGlobal": {
+    "message": "Toggle Dark Wrider everywhere"
+  },
+  "tabThisSite": {
+    "message": "This site"
+  },
+  "tabSites": {
+    "message": "Sites"
+  },
+  "tabSettings": {
+    "message": "Settings"
+  },
+  "engine": {
+    "message": "Engine"
+  },
+  "engineDynamic": {
+    "message": "Dynamic"
+  },
+  "engineFilter": {
+    "message": "Filter"
+  },
+  "brightness": {
+    "message": "Brightness"
+  },
+  "contrast": {
+    "message": "Contrast"
+  },
+  "grayscale": {
+    "message": "Grayscale"
+  },
+  "sepia": {
+    "message": "Sepia"
+  },
+  "warmth": {
+    "message": "Warmth"
+  },
+  "saturation": {
+    "message": "Saturation"
+  },
+  "dim": {
+    "message": "Dim"
+  },
+  "resetSite": {
+    "message": "Reset this site"
+  },
+  "useAsDefault": {
+    "message": "Use as default everywhere"
+  },
+  "customCss": {
+    "message": "Custom CSS for this site"
+  },
+  "applyCss": {
+    "message": "Apply CSS"
+  },
+  "reportSite": {
+    "message": "Report this site"
+  },
+  "reportProblem": {
+    "message": "Problem"
+  },
+  "reportTooDark": {
+    "message": "Too dark"
+  },
+  "reportWashedOut": {
+    "message": "Washed out"
+  },
+  "reportBrokenLayout": {
+    "message": "Broken layout"
+  },
+  "reportImagesWrong": {
+    "message": "Images wrong"
+  },
+  "reportOther": {
+    "message": "Other"
+  },
+  "reportNote": {
+    "message": "Optional note"
+  },
+  "reportHint": {
+    "message": "Only this site's domain, the problem and your note go into the report. Send opens a prefilled GitHub issue you can review before submitting."
+  },
+  "reportSend": {
+    "message": "Send report"
+  },
+  "searchSites": {
+    "message": "Search configured sites…"
+  },
+  "sitesEmpty": {
+    "message": "Sites you customize will appear here."
+  },
+  "globalOn": {
+    "message": "Dark Wrider on everywhere"
+  },
+  "autoSkip": {
+    "message": "Leave already-dark sites alone"
+  },
+  "followSystem": {
+    "message": "Auto: follow system"
+  },
+  "pdfDark": {
+    "message": "Darken embedded PDFs"
+  },
+  "onlyHours": {
+    "message": "Only during these hours"
+  },
+  "scheduleTo": {
+    "message": "to"
+  },
+  "exportSettings": {
+    "message": "Export settings"
+  },
+  "importSettings": {
+    "message": "Import settings"
+  },
+  "allowList": {
+    "message": "Always allow (one domain per line)"
+  },
+  "disallowList": {
+    "message": "Never theme (one domain per line)"
+  },
+  "listsHint": {
+    "message": "A domain covers its subdomains. The most specific entry wins."
+  },
+  "saveLists": {
+    "message": "Save lists"
+  },
+  "statusCantTheme": {
+    "message": "This page can't be themed"
+  },
+  "statusOffEverywhere": {
+    "message": "Off everywhere"
+  },
+  "statusSystemLight": {
+    "message": "Off (system is light)"
+  },
+  "statusOutsideHours": {
+    "message": "Outside scheduled hours"
+  },
+  "statusDisallowed": {
+    "message": "Off (disallow list)"
+  },
+  "statusOffSite": {
+    "message": "Off for this site"
+  },
+  "statusAlreadyDark": {
+    "message": "Left alone (already dark)"
+  },
+  "statusOff": {
+    "message": "Dark mode is off"
+  },
+  "statusOn": {
+    "message": "Dark mode is on"
+  },
+  "quickLooks": {
+    "message": "Quick looks"
+  },
+  "lookSoft": {
+    "message": "Soft"
+  },
+  "lookBalanced": {
+    "message": "Balanced"
+  },
+  "lookDeep": {
+    "message": "Deep"
+  },
+  "lookBlack": {
+    "message": "True black"
+  },
+  "lookCustom": {
+    "message": "Custom"
+  },
+  "fineTune": {
+    "message": "Fine-tune"
+  },
+  "oled": {
+    "message": "OLED true black"
+  }
+}
