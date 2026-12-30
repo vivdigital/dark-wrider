@@ -146,5 +146,5 @@ test("prompt is wired into the UI, packaged, and styled to the Wrider guide", ()
   const src = read("review-prompt.js");
   assert.ok(src.includes("Help others find it"));
   assert.ok(!src.includes("A rating helps"));
-  assert.equal(JSON.parse(read("manifest.json")).version, "2.4.18");
+  assert.equal(JSON.parse(read("manifest.json")).version, "3.0.0");
 });

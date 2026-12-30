@@ -21,6 +21,7 @@
   }
   const STYLE_ID = "dark-wrider-style";
   const CUSTOM_ID = "dark-wrider-custom";
+  const PDF_ID = "dark-wrider-pdf";
   const ATTR = "data-dw-fixed";
   const FLASH_KEY = "darkWrider:flash:" + HOST;
   const LITE = HOST === "mail.google.com" || HOST === "calendar.google.com";
@@ -734,6 +735,37 @@
     step();
   }
 
+  // ---------- PDF dark ----------
+  // Chrome's built-in PDF viewer is a privileged page extensions cannot
+  // script, so a bare .pdf tab cannot be themed from here. What can be
+  // themed: PDFs embedded in a page (<embed>/<object>/<iframe>), PDF
+  // documents the browser renders as a page, and pdf.js-style viewers
+  // whose pages are canvases. In Filter mode the page inversion already
+  // darkens embedded PDFs, so this sheet is Dynamic-only.
+  function pdfSheet(s) {
+    const adj = nrSliderFilterValue(s);
+    const inv = `invert(0.9) hue-rotate(180deg)${adj ? " " + adj : ""}`;
+    const wholeDoc = document.contentType === "application/pdf";
+    return `
+      embed[type="application/pdf"], object[type="application/pdf"],
+      iframe[src$=".pdf"], iframe[src*=".pdf?"], iframe[src*=".pdf#"]
+        { filter: ${inv} !important; background: #121212 !important; }
+      #viewerContainer .page canvas, .pdfViewer .page canvas
+        { filter: ${inv} !important; }${wholeDoc ? `
+      html { filter: ${inv} !important; background: #121212 !important; }` : ""}`;
+  }
+  function syncPdfSheet(state, s, active) {
+    const want = !!(active && state.pdfDark !== false && s.mode === "dynamic" && IS_TOP);
+    let el = document.getElementById(PDF_ID);
+    if (!want) { if (el) el.remove(); return; }
+    if (!el) {
+      el = document.createElement("style");
+      el.id = PDF_ID;
+      (document.head || document.documentElement).appendChild(el);
+    }
+    el.textContent = pdfSheet(s);
+  }
+
   // ---------- apply ----------
   let currentKey = null; // signature of structural settings (not sliders)
   let isActive = false;
@@ -875,8 +907,16 @@
     // Sample what is actually on screen, not just <body>: dashboards like
     // SMTP2GO have a dark sidebar/body but a white main area, which fooled
     // the old body-only check into skipping the page entirely.
-    const pts = [[0.5, 0.5], [0.65, 0.4], [0.35, 0.6], [0.5, 0.25], [0.75, 0.65]];
+    const pts = [[0.5, 0.5], [0.65, 0.4], [0.35, 0.6], [0.5, 0.25], [0.75, 0.65],
+                 [0.15, 0.3], [0.15, 0.7], [0.85, 0.3], [0.85, 0.85], [0.5, 0.9]];
     let dark = 0, light = 0;
+    // Split-pane apps (dark chrome, light reading pane) fooled the old
+    // 5-point sample. The page's own html/body background is a strong
+    // signal of its native theme, so it votes too.
+    for (const el of [document.documentElement, document.body]) {
+      const bg = parseRGB(getComputedStyle(el).backgroundColor);
+      if (bg && bg.a > 0.05) { if (luminance(bg) < 0.3) dark += 2; else light += 2; }
+    }
     for (const [fx, fy] of pts) {
       let el = document.elementFromPoint(innerWidth * fx, innerHeight * fy);
       while (el && el !== document.documentElement) {
@@ -948,8 +988,9 @@
     // site on in the popup always does something. Filter mode skips dark
     // pages too — inverting one turns it light.
     const alreadyActive = currentKey && currentKey !== "off" && currentKey !== "pre";
-    const explicitOn = !!(state.sites[HOST] && state.sites[HOST].enabled === true);
+    const explicitOn = nrExplicitOn(state, HOST);
     const permitted = state.globalEnabled && s.enabled && nrWithinSchedule(state) &&
+      nrSystemAllows(state, systemDark()) &&
       // Subframes in Filter mode: the top page's inversion darkens the
       // frame; theming inside it as well would double-invert.
       (IS_TOP || s.mode !== "filter");
@@ -964,6 +1005,7 @@
       // the big Gmail slowdown — every slider tick used to rescan the page.
       const el = injectedStyles.find(n => n.id === STYLE_ID);
       if (el && active) el.textContent = s.mode === "filter" ? filterSheet(s) : baseSheet(s);
+      syncPdfSheet(state, s, active);
       writeFlashFlag(isActive);
       return;
     }
@@ -971,6 +1013,7 @@
     isActive = !!active;
     currentKey = key;
     writeFlashFlag(isActive);
+    syncPdfSheet(state, s, active);
     if (!active) return;
 
     addStyle(STYLE_ID, s.mode === "filter" ? filterSheet(s) : baseSheet(s));
@@ -994,6 +1037,12 @@
     }
   }
 
+  const schemeQuery = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+  function systemDark() { return schemeQuery ? schemeQuery.matches : true; }
+  if (schemeQuery && schemeQuery.addEventListener) {
+    schemeQuery.addEventListener("change", () => { if (lastState && lastState.followSystem) loadAndApply(); });
+  }
+
   let lastState = null;
   async function loadAndApply() {
     const seq = ++applySeq;
@@ -1004,7 +1053,7 @@
       // A newer settings load supersedes any earlier wait for the body.
       if (cancelBodyWait) cancelBodyWait();
       const s = nrSettingsFor(lastState, HOST);
-      const explicitOn = !!(lastState.sites[HOST] && lastState.sites[HOST].enabled === true);
+      const explicitOn = nrExplicitOn(lastState, HOST);
       const maySkipDark = lastState.autoSkipDark && !explicitOn;
       const permitted = !!(lastState.globalEnabled && s.enabled && nrWithinSchedule(lastState) &&
         (IS_TOP || s.mode !== "filter"));
@@ -1034,11 +1083,11 @@
     if (area !== "sync") return;
     // Only react to the meta item or this page's own site item — moving a
     // slider for another site shouldn't touch this page.
-    if (changes[NR_META_KEY] || changes[NR_SITE_PREFIX + HOST]) loadAndApply();
+    if (changes[NR_META_KEY] || nrHostChain(HOST).some(h => changes[NR_SITE_PREFIX + h])) loadAndApply();
   });
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (msg && msg.type === "dw-get-state") {
-      sendResponse({ active: isActive, skippedDark, inSchedule: lastState ? nrWithinSchedule(lastState) : true });
+      sendResponse({ active: isActive, skippedDark, systemDark: systemDark(), inSchedule: lastState ? nrWithinSchedule(lastState) : true });
     }
   });
   // Schedule windows are time-based, so every frame must re-check — not

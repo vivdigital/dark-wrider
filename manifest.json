@@ -14,13 +14,13 @@
   },
   "commands": {
     "toggle-global": {
-      "description": "Toggle Dark Wrider everywhere",
+      "description": "__MSG_cmdToggleGlobal__",
       "suggested_key": {
         "default": "Alt+Shift+A"
       }
     },
     "toggle-site": {
-      "description": "Toggle Dark Wrider for the current site",
+      "description": "__MSG_cmdToggleSite__",
       "suggested_key": {
         "default": "Alt+Shift+D"
       }
@@ -39,7 +39,7 @@
       "run_at": "document_start"
     }
   ],
-  "description": "Smart dark mode for every website with per-site engines, theme presets, auto scheduling & image protection. 100% free & local.",
+  "description": "__MSG_appDesc__",
   "host_permissions": [
     "<all_urls>"
   ],
@@ -50,9 +50,10 @@
     "48": "icons/icon48.png"
   },
   "manifest_version": 3,
-  "name": "Dark Wrider \u2014 Dark Mode & Night Theme for Every Website",
+  "name": "__MSG_appName__",
   "permissions": [
     "storage"
   ],
-  "version": "2.4.18"
+  "version": "3.0.0",
+  "default_locale": "en"
 }

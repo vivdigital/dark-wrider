@@ -1,0 +1,170 @@
+{
+  "appName": {
+    "message": "Dark Wrider — すべてのウェブサイトにダークモード"
+  },
+  "appDesc": {
+    "message": "サイトごとのエンジン、プリセット、自動スケジュール、画像保護を備えたスマートなダークモード。100%無料でローカル動作。"
+  },
+  "cmdToggleSite": {
+    "message": "現在のサイトで Dark Wrider を切り替え"
+  },
+  "cmdToggleGlobal": {
+    "message": "すべての場所で Dark Wrider を切り替え"
+  },
+  "tabThisSite": {
+    "message": "このサイト"
+  },
+  "tabSites": {
+    "message": "サイト"
+  },
+  "tabSettings": {
+    "message": "設定"
+  },
+  "engine": {
+    "message": "エンジン"
+  },
+  "engineDynamic": {
+    "message": "ダイナミック"
+  },
+  "engineFilter": {
+    "message": "フィルター"
+  },
+  "brightness": {
+    "message": "明るさ"
+  },
+  "contrast": {
+    "message": "コントラスト"
+  },
+  "grayscale": {
+    "message": "グレースケール"
+  },
+  "sepia": {
+    "message": "セピア"
+  },
+  "warmth": {
+    "message": "暖かさ"
+  },
+  "saturation": {
+    "message": "彩度"
+  },
+  "dim": {
+    "message": "暗くする"
+  },
+  "resetSite": {
+    "message": "このサイトをリセット"
+  },
+  "useAsDefault": {
+    "message": "すべての既定にする"
+  },
+  "customCss": {
+    "message": "このサイトのカスタム CSS"
+  },
+  "applyCss": {
+    "message": "CSS を適用"
+  },
+  "reportSite": {
+    "message": "このサイトを報告"
+  },
+  "reportProblem": {
+    "message": "問題"
+  },
+  "reportTooDark": {
+    "message": "暗すぎる"
+  },
+  "reportWashedOut": {
+    "message": "色あせている"
+  },
+  "reportBrokenLayout": {
+    "message": "レイアウトが崩れている"
+  },
+  "reportImagesWrong": {
+    "message": "画像がおかしい"
+  },
+  "reportOther": {
+    "message": "その他"
+  },
+  "reportNote": {
+    "message": "任意のメモ"
+  },
+  "reportFullUrl": {
+    "message": "完全な URL を含める（既定：ドメインのみ）"
+  },
+  "reportScreenshot": {
+    "message": "添付用スクリーンショットをダウンロード"
+  },
+  "reportHint": {
+    "message": "送信を押すまで何も送信されません。確認用に入力済みの GitHub レポートが開きます。"
+  },
+  "reportSend": {
+    "message": "レポートを送信"
+  },
+  "searchSites": {
+    "message": "設定済みサイトを検索…"
+  },
+  "sitesEmpty": {
+    "message": "カスタマイズしたサイトがここに表示されます。"
+  },
+  "globalOn": {
+    "message": "すべての場所で Dark Wrider をオン"
+  },
+  "autoSkip": {
+    "message": "すでに暗いサイトはそのままにする"
+  },
+  "followSystem": {
+    "message": "システムのライト/ダークに従う"
+  },
+  "pdfDark": {
+    "message": "埋め込み PDF を暗くする"
+  },
+  "onlyHours": {
+    "message": "この時間帯のみ"
+  },
+  "scheduleTo": {
+    "message": "〜"
+  },
+  "exportSettings": {
+    "message": "設定をエクスポート"
+  },
+  "importSettings": {
+    "message": "設定をインポート"
+  },
+  "allowList": {
+    "message": "常に許可（1行に1ドメイン）"
+  },
+  "disallowList": {
+    "message": "テーマを適用しない（1行に1ドメイン）"
+  },
+  "listsHint": {
+    "message": "ドメインはサブドメインも含みます。最も具体的な項目が優先されます。"
+  },
+  "saveLists": {
+    "message": "リストを保存"
+  },
+  "statusCantTheme": {
+    "message": "このページにはテーマを適用できません"
+  },
+  "statusOffEverywhere": {
+    "message": "すべてオフ"
+  },
+  "statusSystemLight": {
+    "message": "オフ（システムはライト）"
+  },
+  "statusOutsideHours": {
+    "message": "スケジュール時間外"
+  },
+  "statusDisallowed": {
+    "message": "オフ（除外リスト）"
+  },
+  "statusOffSite": {
+    "message": "このサイトではオフ"
+  },
+  "statusAlreadyDark": {
+    "message": "そのまま（すでに暗い）"
+  },
+  "statusOff": {
+    "message": "ダークモードはオフ"
+  },
+  "statusOn": {
+    "message": "ダークモードはオン"
+  }
+}
