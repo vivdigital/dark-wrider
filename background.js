@@ -100,7 +100,7 @@ chrome.storage.onChanged.addListener(async (changes, area) => {
   const found = await activeHostname();
   if (!found) return;
   if (!found.hostname) { await setBadge(found.tab.id, false); return; }
-  if (!changes[NR_META_KEY] && !changes[NR_SITE_PREFIX + found.hostname]) return;
+  if (!changes[NR_META_KEY] && !nrHostChain(found.hostname).some(h => changes[NR_SITE_PREFIX + h])) return;
   // Ask the live content script first (storage is only a fallback when the
   // tab can't be reached), so a page skipped as already dark never flashes the bright icon.
   updateBadge(found.tab.id, found.tab.url);

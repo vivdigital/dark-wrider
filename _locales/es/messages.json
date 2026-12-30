@@ -1,0 +1,170 @@
+{
+  "appName": {
+    "message": "Dark Wrider — Modo oscuro para todos los sitios web"
+  },
+  "appDesc": {
+    "message": "Modo oscuro inteligente para todos los sitios, con ajustes por sitio, horario automático y protección de imágenes. Gratis y local."
+  },
+  "cmdToggleSite": {
+    "message": "Activar o desactivar Dark Wrider en el sitio actual"
+  },
+  "cmdToggleGlobal": {
+    "message": "Activar o desactivar Dark Wrider en todas partes"
+  },
+  "tabThisSite": {
+    "message": "Este sitio"
+  },
+  "tabSites": {
+    "message": "Sitios"
+  },
+  "tabSettings": {
+    "message": "Ajustes"
+  },
+  "engine": {
+    "message": "Motor"
+  },
+  "engineDynamic": {
+    "message": "Dinámico"
+  },
+  "engineFilter": {
+    "message": "Filtro"
+  },
+  "brightness": {
+    "message": "Brillo"
+  },
+  "contrast": {
+    "message": "Contraste"
+  },
+  "grayscale": {
+    "message": "Escala de grises"
+  },
+  "sepia": {
+    "message": "Sepia"
+  },
+  "warmth": {
+    "message": "Calidez"
+  },
+  "saturation": {
+    "message": "Saturación"
+  },
+  "dim": {
+    "message": "Atenuación"
+  },
+  "resetSite": {
+    "message": "Restablecer este sitio"
+  },
+  "useAsDefault": {
+    "message": "Usar como predeterminado en todas partes"
+  },
+  "customCss": {
+    "message": "CSS personalizado para este sitio"
+  },
+  "applyCss": {
+    "message": "Aplicar CSS"
+  },
+  "reportSite": {
+    "message": "Informar de este sitio"
+  },
+  "reportProblem": {
+    "message": "Problema"
+  },
+  "reportTooDark": {
+    "message": "Demasiado oscuro"
+  },
+  "reportWashedOut": {
+    "message": "Deslavado"
+  },
+  "reportBrokenLayout": {
+    "message": "Diseño roto"
+  },
+  "reportImagesWrong": {
+    "message": "Imágenes incorrectas"
+  },
+  "reportOther": {
+    "message": "Otro"
+  },
+  "reportNote": {
+    "message": "Nota opcional"
+  },
+  "reportFullUrl": {
+    "message": "Incluir la URL completa (por defecto: solo el dominio)"
+  },
+  "reportScreenshot": {
+    "message": "Descargar una captura para adjuntar"
+  },
+  "reportHint": {
+    "message": "No se envía nada hasta que pulses Enviar. Se abrirá un informe prellenado en GitHub para que lo revises."
+  },
+  "reportSend": {
+    "message": "Enviar informe"
+  },
+  "searchSites": {
+    "message": "Buscar sitios configurados…"
+  },
+  "sitesEmpty": {
+    "message": "Los sitios que personalices aparecerán aquí."
+  },
+  "globalOn": {
+    "message": "Dark Wrider activado en todas partes"
+  },
+  "autoSkip": {
+    "message": "No tocar los sitios ya oscuros"
+  },
+  "followSystem": {
+    "message": "Seguir el tema claro/oscuro del sistema"
+  },
+  "pdfDark": {
+    "message": "Oscurecer PDF incrustados"
+  },
+  "onlyHours": {
+    "message": "Solo durante estas horas"
+  },
+  "scheduleTo": {
+    "message": "a"
+  },
+  "exportSettings": {
+    "message": "Exportar ajustes"
+  },
+  "importSettings": {
+    "message": "Importar ajustes"
+  },
+  "allowList": {
+    "message": "Siempre permitir (un dominio por línea)"
+  },
+  "disallowList": {
+    "message": "Nunca aplicar tema (un dominio por línea)"
+  },
+  "listsHint": {
+    "message": "Un dominio cubre sus subdominios. Gana la entrada más específica."
+  },
+  "saveLists": {
+    "message": "Guardar listas"
+  },
+  "statusCantTheme": {
+    "message": "Esta página no se puede oscurecer"
+  },
+  "statusOffEverywhere": {
+    "message": "Desactivado en todas partes"
+  },
+  "statusSystemLight": {
+    "message": "Desactivado (el sistema está en claro)"
+  },
+  "statusOutsideHours": {
+    "message": "Fuera del horario"
+  },
+  "statusDisallowed": {
+    "message": "Desactivado (lista de exclusión)"
+  },
+  "statusOffSite": {
+    "message": "Desactivado en este sitio"
+  },
+  "statusAlreadyDark": {
+    "message": "Sin cambios (ya es oscuro)"
+  },
+  "statusOff": {
+    "message": "El modo oscuro está desactivado"
+  },
+  "statusOn": {
+    "message": "El modo oscuro está activado"
+  }
+}

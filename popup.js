@@ -1,7 +1,7 @@
 // Dark Wrider popup v2.4.11 — slider saves are debounced so dragging a slider
 // doesn't hammer storage (and the page) on every tick.
 const $ = id => document.getElementById(id);
-let state, hostname = "", settings, tabId = null;
+let state, hostname = "", settings, tabId = null, tabUrl = "";
 let saveTimer = null;
 let runtimeState = null;
 let cssDirty = false;
@@ -20,11 +20,33 @@ const SITE_NOTES = [
   [/amazon\./, "Product photos are left untouched in Dynamic mode."],
 ];
 
+const SLIDER_KEYS = ["brightness", "contrast", "sepia", "grayscale", "warmth", "saturation", "dim"];
+function msg(key, fallback) {
+  try {
+    const m = chrome.i18n && chrome.i18n.getMessage(key);
+    if (m) return m;
+  } catch {}
+  return fallback;
+}
+function applyI18n() {
+  if (!document.querySelectorAll) return;
+  document.querySelectorAll("[data-i18n]").forEach(el => {
+    const m = msg(el.dataset.i18n, "");
+    if (m) el.textContent = m;
+  });
+  document.querySelectorAll("[data-i18n-placeholder]").forEach(el => {
+    const m = msg(el.dataset.i18nPlaceholder, "");
+    if (m) el.placeholder = m;
+  });
+}
+
 async function init() {
+  applyI18n();
   state = await nrLoad();
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   tabId = tab && tab.id != null ? tab.id : null;
-  hostname = nrHostFromUrl(tab && tab.url);
+  tabUrl = (tab && tab.url) || "";
+  hostname = nrHostFromUrl(tabUrl);
   settings = nrSettingsFor(state, hostname);
   await refreshRuntime();
   refreshUI();
@@ -95,6 +117,12 @@ function refreshUI() {
   $("site-enabled").disabled = !hostname;
   $("global-enabled").checked = state.globalEnabled;
   $("auto-skip").checked = state.autoSkipDark;
+  if ($("follow-system")) $("follow-system").checked = !!state.followSystem;
+  if ($("pdf-dark")) $("pdf-dark").checked = state.pdfDark !== false;
+  if ($("allow-list") && document.activeElement !== $("allow-list"))
+    $("allow-list").value = (state.allowList || []).join("\n");
+  if ($("disallow-list") && document.activeElement !== $("disallow-list"))
+    $("disallow-list").value = (state.disallowList || []).join("\n");
   $("schedule-enabled").checked = state.schedule.enabled;
   $("schedule-start").value = state.schedule.start;
   $("schedule-end").value = state.schedule.end;
@@ -104,10 +132,14 @@ function refreshUI() {
   const note = SITE_NOTES.find(([re]) => re.test(hostname));
   $("site-note").hidden = !note;
   if (note) $("site-note").textContent = note[1];
+  if (nrIsPdfUrl(tabUrl)) {
+    $("site-note").hidden = false;
+    $("site-note").textContent = "PDFs embedded in pages are darkened. Chrome's built-in PDF viewer can't be themed by extensions, so a bare PDF tab stays as-is.";
+  }
   const status = nrPopupStatus(state, hostname, runtimeState);
   // Non-themeable pages already say "This page can't be themed" in #site-name; don't repeat it below.
   const duplicate = !hostname && status.label === $("site-name").textContent;
-  $("site-status").textContent = duplicate ? "" : status.label;
+  $("site-status").textContent = duplicate ? "" : msg(status.labelKey, status.label);
   $("site-status").hidden = duplicate;
   $("site-status").classList.toggle("on", !!status.active);
   renderControls();
@@ -122,9 +154,10 @@ function showNote(text) {
 function renderControls() {
   document.querySelectorAll("#mode button").forEach(b =>
     b.classList.toggle("active", b.dataset.mode === settings.mode));
-  for (const key of ["brightness", "contrast", "sepia", "grayscale"]) {
-    $(key).value = settings[key];
-    $(key + "-out").textContent = settings[key] + "%";
+  for (const key of SLIDER_KEYS) {
+    if (!$(key)) continue;
+    $(key).value = nrSliderValue(settings, key);
+    if ($(key + "-out")) $(key + "-out").textContent = nrSliderValue(settings, key) + "%";
   }
   const controlsDisabled = !hostname || !settings.enabled || !state.globalEnabled;
   $("controls").classList.toggle("disabled", controlsDisabled);
@@ -187,10 +220,23 @@ function saveSite(immediate, onSaved) {
 }
 
 function bind() {
-  $("site-enabled").onchange = e => { settings.enabled = e.target.checked; renderControls(); saveSite(true); };
+  $("site-enabled").onchange = async e => {
+    settings.enabled = e.target.checked;
+    renderControls();
+    // Keep allow/disallow lists from overriding this explicit toggle.
+    const lists = nrListsAfterToggle(state, hostname, settings.enabled);
+    if (JSON.stringify(lists.allowList) !== JSON.stringify(state.allowList) ||
+        JSON.stringify(lists.disallowList) !== JSON.stringify(state.disallowList)) {
+      state.allowList = lists.allowList;
+      state.disallowList = lists.disallowList;
+      await nrPatchMeta(lists).catch(() => {});
+    }
+    saveSite(true);
+  };
   document.querySelectorAll("#mode button").forEach(b =>
     b.onclick = () => { settings.mode = b.dataset.mode; renderControls(); saveSite(true); });
-  for (const key of ["brightness", "contrast", "sepia", "grayscale"]) {
+  for (const key of SLIDER_KEYS) {
+    if (!$(key)) continue;
     $(key).oninput = e => {
       settings[key] = Number(e.target.value);
       $(key + "-out").textContent = settings[key] + "%";
@@ -235,6 +281,57 @@ function bind() {
     await nrPatchMeta({ autoSkipDark: state.autoSkipDark });
     await refreshRuntime();
     refreshUI();
+  };
+  if ($("follow-system")) $("follow-system").onchange = async e => {
+    state.followSystem = e.target.checked;
+    await nrPatchMeta({ followSystem: state.followSystem });
+    await refreshRuntime();
+    refreshUI();
+  };
+  if ($("pdf-dark")) $("pdf-dark").onchange = async e => {
+    state.pdfDark = e.target.checked;
+    await nrPatchMeta({ pdfDark: state.pdfDark });
+    await refreshRuntime();
+    refreshUI();
+  };
+  if ($("save-lists")) $("save-lists").onclick = async () => {
+    state.allowList = nrNormalizeHostList($("allow-list") ? $("allow-list").value : "");
+    state.disallowList = nrNormalizeHostList($("disallow-list") ? $("disallow-list").value : "");
+    settings = nrSettingsFor(state, hostname);
+    await nrPatchMeta({ allowList: state.allowList, disallowList: state.disallowList });
+    await refreshRuntime();
+    refreshUI();
+    showNote("Lists saved.");
+  };
+  if ($("report-send")) $("report-send").onclick = async () => {
+    if (!hostname) { showNote("This page can't be reported."); return; }
+    const wantShot = !!($("report-screenshot") && $("report-screenshot").checked);
+    if (wantShot && chrome.tabs && chrome.tabs.captureVisibleTab) {
+      try {
+        const dataUrl = await chrome.tabs.captureVisibleTab(null, { format: "png" });
+        const a = document.createElement("a");
+        a.href = dataUrl;
+        a.download = "dark-wrider-report-" + hostname + ".png";
+        a.click();
+      } catch { showNote("Couldn't capture a screenshot; the report will open without one."); }
+    }
+    const ua = (typeof navigator !== "undefined" && navigator.userAgent) || "";
+    const chromeMatch = /Chrome\/(\d+[\d.]*)/.exec(ua);
+    const report = nrBuildReport({
+      hostname,
+      url: tabUrl,
+      includeFullUrl: !!($("report-full-url") && $("report-full-url").checked),
+      category: $("report-category") ? $("report-category").value : "other",
+      note: $("report-note") ? $("report-note").value : "",
+      settings,
+      version: (chrome.runtime.getManifest && chrome.runtime.getManifest().version) || "",
+      browser: chromeMatch ? "Chrome " + chromeMatch[1] : ua.slice(0, 80),
+      screenshot: wantShot
+    });
+    // Explicit Send only: open the prefilled issue for review. Nothing
+    // has been transmitted before this click.
+    if (chrome.tabs && chrome.tabs.create) chrome.tabs.create({ url: report.url });
+    else window.open(report.url, "_blank");
   };
   const saveSchedule = async () => {
     state.schedule = {

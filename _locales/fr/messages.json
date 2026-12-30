@@ -1,0 +1,170 @@
+{
+  "appName": {
+    "message": "Dark Wrider — Mode sombre pour tous les sites web"
+  },
+  "appDesc": {
+    "message": "Mode sombre intelligent pour tous les sites, avec réglages par site, horaires et protection des images. Gratuit et local."
+  },
+  "cmdToggleSite": {
+    "message": "Activer ou désactiver Dark Wrider pour le site actuel"
+  },
+  "cmdToggleGlobal": {
+    "message": "Activer ou désactiver Dark Wrider partout"
+  },
+  "tabThisSite": {
+    "message": "Ce site"
+  },
+  "tabSites": {
+    "message": "Sites"
+  },
+  "tabSettings": {
+    "message": "Paramètres"
+  },
+  "engine": {
+    "message": "Moteur"
+  },
+  "engineDynamic": {
+    "message": "Dynamique"
+  },
+  "engineFilter": {
+    "message": "Filtre"
+  },
+  "brightness": {
+    "message": "Luminosité"
+  },
+  "contrast": {
+    "message": "Contraste"
+  },
+  "grayscale": {
+    "message": "Niveaux de gris"
+  },
+  "sepia": {
+    "message": "Sépia"
+  },
+  "warmth": {
+    "message": "Chaleur"
+  },
+  "saturation": {
+    "message": "Saturation"
+  },
+  "dim": {
+    "message": "Assombrissement"
+  },
+  "resetSite": {
+    "message": "Réinitialiser ce site"
+  },
+  "useAsDefault": {
+    "message": "Utiliser comme défaut partout"
+  },
+  "customCss": {
+    "message": "CSS personnalisé pour ce site"
+  },
+  "applyCss": {
+    "message": "Appliquer le CSS"
+  },
+  "reportSite": {
+    "message": "Signaler ce site"
+  },
+  "reportProblem": {
+    "message": "Problème"
+  },
+  "reportTooDark": {
+    "message": "Trop sombre"
+  },
+  "reportWashedOut": {
+    "message": "Délavé"
+  },
+  "reportBrokenLayout": {
+    "message": "Mise en page cassée"
+  },
+  "reportImagesWrong": {
+    "message": "Images incorrectes"
+  },
+  "reportOther": {
+    "message": "Autre"
+  },
+  "reportNote": {
+    "message": "Note facultative"
+  },
+  "reportFullUrl": {
+    "message": "Inclure l'URL complète (par défaut : domaine seul)"
+  },
+  "reportScreenshot": {
+    "message": "Télécharger une capture à joindre"
+  },
+  "reportHint": {
+    "message": "Rien n'est envoyé avant de cliquer sur Envoyer. Un rapport GitHub prérempli s'ouvrira pour vérification."
+  },
+  "reportSend": {
+    "message": "Envoyer le rapport"
+  },
+  "searchSites": {
+    "message": "Rechercher des sites configurés…"
+  },
+  "sitesEmpty": {
+    "message": "Les sites que vous personnalisez apparaîtront ici."
+  },
+  "globalOn": {
+    "message": "Dark Wrider activé partout"
+  },
+  "autoSkip": {
+    "message": "Laisser les sites déjà sombres tranquilles"
+  },
+  "followSystem": {
+    "message": "Suivre le thème clair/sombre du système"
+  },
+  "pdfDark": {
+    "message": "Assombrir les PDF intégrés"
+  },
+  "onlyHours": {
+    "message": "Uniquement pendant ces heures"
+  },
+  "scheduleTo": {
+    "message": "à"
+  },
+  "exportSettings": {
+    "message": "Exporter les paramètres"
+  },
+  "importSettings": {
+    "message": "Importer les paramètres"
+  },
+  "allowList": {
+    "message": "Toujours autoriser (un domaine par ligne)"
+  },
+  "disallowList": {
+    "message": "Ne jamais appliquer (un domaine par ligne)"
+  },
+  "listsHint": {
+    "message": "Un domaine couvre ses sous-domaines. L'entrée la plus spécifique gagne."
+  },
+  "saveLists": {
+    "message": "Enregistrer les listes"
+  },
+  "statusCantTheme": {
+    "message": "Cette page ne peut pas être thématisée"
+  },
+  "statusOffEverywhere": {
+    "message": "Désactivé partout"
+  },
+  "statusSystemLight": {
+    "message": "Désactivé (système en clair)"
+  },
+  "statusOutsideHours": {
+    "message": "Hors des horaires"
+  },
+  "statusDisallowed": {
+    "message": "Désactivé (liste d'exclusion)"
+  },
+  "statusOffSite": {
+    "message": "Désactivé pour ce site"
+  },
+  "statusAlreadyDark": {
+    "message": "Inchangé (déjà sombre)"
+  },
+  "statusOff": {
+    "message": "Le mode sombre est désactivé"
+  },
+  "statusOn": {
+    "message": "Le mode sombre est activé"
+  }
+}

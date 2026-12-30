@@ -18,10 +18,15 @@ const NR_LEGACY_SITE_PREFIX = NR_LEGACY_PREFIX + ":site:";
 const NR_DEFAULTS = {
   globalEnabled: true,
   autoSkipDark: true,
+  followSystem: false,
+  pdfDark: true,
+  allowList: [],
+  disallowList: [],
   schedule: { enabled: false, start: "19:00", end: "07:00" },
-  defaults: { enabled: true, mode: "dynamic", brightness: 100, contrast: 100, sepia: 0, grayscale: 0, customCss: "" },
+  defaults: { enabled: true, mode: "dynamic", brightness: 100, contrast: 100, sepia: 0, grayscale: 0, warmth: 0, saturation: 100, dim: 0, customCss: "" },
   sites: {}
 };
+const NR_REPORT_CATEGORIES = ["too-dark", "washed-out", "broken-layout", "images-wrong", "other"];
 const NR_NATIVE_DARK = [
   "youtube.com","facebook.com","instagram.com","x.com","twitter.com",
   "reddit.com","discord.com","netflix.com","spotify.com","twitch.tv",
@@ -33,6 +38,78 @@ const NR_SYNC_ITEM_LIMIT = 8192;
 
 function nrHostMatches(hostname, list) {
   return list.some(d => hostname === d || hostname.endsWith("." + d));
+}
+
+// A host and each parent domain, most specific first:
+// mail.example.com -> [mail.example.com, example.com]. Bare TLDs excluded.
+function nrHostChain(hostname) {
+  const parts = String(hostname || "").toLowerCase().split(".").filter(Boolean);
+  const chain = [];
+  for (let i = 0; i + 1 < parts.length; i++) chain.push(parts.slice(i).join("."));
+  return chain;
+}
+
+const NR_HOST_RE = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i;
+
+// Normalize an allow/disallow list from storage, import, or popup text.
+// Entries are plain domains (matching the domain and its subdomains);
+// a leading "*." is accepted and stripped. Invalid entries are dropped.
+function nrNormalizeHostList(list) {
+  const raw = Array.isArray(list) ? list : String(list || "").split(/[\s,;]+/);
+  const out = [];
+  for (const item of raw) {
+    if (typeof item !== "string") continue;
+    let host = item.trim().toLowerCase().replace(/^\*\./, "").replace(/\.$/, "");
+    host = host.replace(/^https?:\/\//, "").split("/")[0].split(":")[0];
+    if (host && host.length <= 253 && host.includes(".") && NR_HOST_RE.test(host) && !out.includes(host)) out.push(host);
+    if (out.length >= 200) break;
+  }
+  return out;
+}
+
+// Longest (most specific) matching list entry decides; disallow wins ties.
+function nrListDecision(state, hostname) {
+  let best = null;
+  const scan = (list, decision) => {
+    for (const entry of nrNormalizeHostList(list)) {
+      if (hostname === entry || hostname.endsWith("." + entry)) {
+        if (!best || entry.length > best.entry.length ||
+            (entry.length === best.entry.length && decision === "disallow")) {
+          best = { entry, decision };
+        }
+      }
+    }
+  };
+  scan(state && state.allowList, "allow");
+  scan(state && state.disallowList, "disallow");
+  return best ? best.decision : null;
+}
+
+// Adjust lists so an explicit popup toggle for this host wins, without
+// disturbing entries for other hosts. A parent entry that would still
+// override the toggle is countered with an exact-host entry.
+function nrListsAfterToggle(state, hostname, on) {
+  let allowList = nrNormalizeHostList(state.allowList).filter(h => h !== hostname);
+  let disallowList = nrNormalizeHostList(state.disallowList).filter(h => h !== hostname);
+  const probe = { allowList, disallowList };
+  const decision = nrListDecision(probe, hostname);
+  if (on && decision === "disallow") allowList = [...allowList, hostname];
+  if (!on && decision === "allow") disallowList = [...disallowList, hostname];
+  return { allowList, disallowList };
+}
+
+function nrIsPdfUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== "string") return false;
+  try {
+    const url = new URL(rawUrl);
+    return /\.pdf$/i.test(url.pathname);
+  } catch { return false; }
+}
+
+// Follow-system gate: only theme while the OS/browser scheme is dark.
+function nrSystemAllows(state, systemDark) {
+  if (!state || !state.followSystem) return true;
+  return systemDark !== false;
 }
 
 // Extract a themeable hostname. Chrome forbids content scripts on browser
@@ -81,6 +158,9 @@ function nrNormalizeImported(parsed) {
       contrast: num(s.contrast, 50, 150, 100),
       sepia: num(s.sepia, 0, 100, 0),
       grayscale: num(s.grayscale, 0, 100, 0),
+      warmth: num(s.warmth, 0, 100, 0),
+      saturation: num(s.saturation, 0, 200, 100),
+      dim: num(s.dim, 0, 100, 0),
       customCss: typeof s.customCss === "string" ? s.customCss : ""
     };
   };
@@ -129,6 +209,10 @@ function nrNormalizeImported(parsed) {
   const state = {
     globalEnabled: parsed.globalEnabled !== false,
     autoSkipDark: parsed.autoSkipDark !== false,
+    followSystem: parsed.followSystem === true,
+    pdfDark: parsed.pdfDark !== false,
+    allowList: nrNormalizeHostList(parsed.allowList),
+    disallowList: nrNormalizeHostList(parsed.disallowList),
     schedule: {
       enabled: sch.enabled === true,
       start: sch.start === undefined ? "19:00" : sch.start,
@@ -152,7 +236,26 @@ function nrSettingsFor(state, hostname) {
   const s = { ...NR_DEFAULTS.defaults, ...(state.defaults || {}) };
   if (nrHostMatches(hostname, NR_NATIVE_DARK)) s.enabled = false;
   if (nrHostMatches(hostname, NR_PREFER_FILTER)) s.mode = "filter";
-  return { ...s, ...((state.sites || {})[hostname] || {}) };
+  // Subdomain preferences: a parent domain's settings are inherited,
+  // then the exact host's settings override them field by field.
+  const sites = state.sites || {};
+  const chain = nrHostChain(hostname);
+  for (let i = chain.length - 1; i >= 0; i--) {
+    if (sites[chain[i]]) Object.assign(s, sites[chain[i]]);
+  }
+  // Allow/disallow lists decide enabled-ness over per-site settings.
+  const decision = nrListDecision(state, hostname);
+  if (decision === "allow") s.enabled = true;
+  if (decision === "disallow") s.enabled = false;
+  return s;
+}
+
+// True when the user explicitly turned this host (or a parent) on, which
+// overrides the already-dark skip.
+function nrExplicitOn(state, hostname) {
+  if (nrListDecision(state, hostname) === "allow") return true;
+  const sites = state.sites || {};
+  return nrHostChain(hostname).some(h => sites[h] && sites[h].enabled === true);
 }
 
 function nrWithinSchedule(state, now = new Date()) {
@@ -170,6 +273,10 @@ function nrAssemble(meta, sites) {
   return {
     globalEnabled: m.globalEnabled !== false,
     autoSkipDark: m.autoSkipDark !== false,
+    followSystem: m.followSystem === true,
+    pdfDark: m.pdfDark !== false,
+    allowList: nrNormalizeHostList(m.allowList),
+    disallowList: nrNormalizeHostList(m.disallowList),
     schedule: { ...NR_DEFAULTS.schedule, ...(m.schedule || {}) },
     defaults: { ...NR_DEFAULTS.defaults, ...(m.defaults || {}) },
     sites: sites || {}
@@ -180,6 +287,10 @@ function nrMetaPayload(state) {
   return {
     globalEnabled: state.globalEnabled,
     autoSkipDark: state.autoSkipDark,
+    followSystem: !!state.followSystem,
+    pdfDark: state.pdfDark !== false,
+    allowList: nrNormalizeHostList(state.allowList),
+    disallowList: nrNormalizeHostList(state.disallowList),
     schedule: state.schedule,
     defaults: state.defaults
   };
@@ -191,21 +302,34 @@ function nrSame(a, b) {
 
 // Neutral slider values must not put a CSS filter on :root — even a no-op
 // filter creates a containing block and breaks position:fixed headers.
+const NR_SLIDER_DEFAULTS = { brightness: 100, contrast: 100, sepia: 0, grayscale: 0, warmth: 0, saturation: 100, dim: 0 };
+function nrSliderValue(s, key) {
+  return s && s[key] != null && Number.isFinite(Number(s[key])) ? Number(s[key]) : NR_SLIDER_DEFAULTS[key];
+}
 function nrSlidersNeutral(s) {
-  const brightness = s && s.brightness != null ? Number(s.brightness) : 100;
-  const contrast = s && s.contrast != null ? Number(s.contrast) : 100;
-  const sepia = s && s.sepia != null ? Number(s.sepia) : 0;
-  const grayscale = s && s.grayscale != null ? Number(s.grayscale) : 0;
-  return brightness === 100 && contrast === 100 && sepia === 0 && grayscale === 0;
+  return Object.keys(NR_SLIDER_DEFAULTS).every(k => nrSliderValue(s, k) === NR_SLIDER_DEFAULTS[k]);
 }
 
 function nrSliderFilterValue(s) {
   if (nrSlidersNeutral(s)) return "";
-  const brightness = (s.brightness != null ? s.brightness : 100) / 100;
-  const contrast = (s.contrast != null ? s.contrast : 100) / 100;
-  const sepia = (s.sepia != null ? s.sepia : 0) / 100;
-  const grayscale = (s.grayscale != null ? s.grayscale : 0) / 100;
-  return `brightness(${brightness}) contrast(${contrast}) sepia(${sepia}) grayscale(${grayscale})`;
+  // Dim scales brightness down (100 = half as bright) on top of the
+  // brightness slider. Warmth is a sepia + slight hue shift toward amber.
+  const brightness = (nrSliderValue(s, "brightness") / 100) * (1 - nrSliderValue(s, "dim") / 200);
+  const contrast = nrSliderValue(s, "contrast") / 100;
+  const sepia = nrSliderValue(s, "sepia") / 100;
+  const grayscale = nrSliderValue(s, "grayscale") / 100;
+  const saturation = nrSliderValue(s, "saturation") / 100;
+  const warmth = nrSliderValue(s, "warmth") / 100;
+  const r3 = v => Math.round(v * 1000) / 1000;
+  const parts = [
+    `brightness(${r3(brightness)})`,
+    `contrast(${r3(contrast)})`,
+    `saturate(${r3(saturation)})`,
+    `sepia(${r3(sepia)})`,
+    `grayscale(${r3(grayscale)})`
+  ];
+  if (warmth > 0) parts.push(`sepia(${r3(warmth * 0.6)})`, `hue-rotate(${(-12 * warmth).toFixed(1)}deg)`);
+  return parts.join(" ");
 }
 
 // Migrate settings from the pre-rename storage keys to "darkWrider:*" without
@@ -244,18 +368,21 @@ async function nrLoad() {
 
 // Just what one page needs (content script).
 async function nrLoadForHost(hostname) {
-  const siteKey = NR_SITE_PREFIX + hostname;
-  const stored = await chrome.storage.sync.get([NR_META_KEY, siteKey]);
+  // Fetch the exact host plus every parent domain so subdomain
+  // preferences can be inherited without reading the whole site list.
+  const chain = nrHostChain(hostname);
+  const stored = await chrome.storage.sync.get([NR_META_KEY, ...chain.map(h => NR_SITE_PREFIX + h)]);
   let meta = stored[NR_META_KEY];
-  let site = stored[siteKey];
-  if (meta === undefined || site === undefined) {
-    const legacySiteKey = NR_LEGACY_SITE_PREFIX + hostname;
-    const legacy = await chrome.storage.sync.get([NR_LEGACY_META_KEY, legacySiteKey]);
-    if (meta === undefined && legacy[NR_LEGACY_META_KEY] !== undefined) meta = legacy[NR_LEGACY_META_KEY];
-    if (site === undefined && legacy[legacySiteKey] !== undefined) site = legacy[legacySiteKey];
-  }
   const sites = {};
-  if (site) sites[hostname] = site;
+  for (const h of chain) if (stored[NR_SITE_PREFIX + h]) sites[h] = stored[NR_SITE_PREFIX + h];
+  if (meta === undefined || chain.some(h => !(h in sites))) {
+    const legacy = await chrome.storage.sync.get(
+      [NR_LEGACY_META_KEY, ...chain.map(h => NR_LEGACY_SITE_PREFIX + h)]);
+    if (meta === undefined && legacy[NR_LEGACY_META_KEY] !== undefined) meta = legacy[NR_LEGACY_META_KEY];
+    for (const h of chain) {
+      if (!(h in sites) && legacy[NR_LEGACY_SITE_PREFIX + h]) sites[h] = legacy[NR_LEGACY_SITE_PREFIX + h];
+    }
+  }
   return nrAssemble(meta, sites);
 }
 
@@ -265,7 +392,10 @@ async function nrSave(state) {
   const existing = await chrome.storage.sync.get(null);
   const items = {};
   const meta = nrMetaPayload(state);
-  if (!nrSame(existing[NR_META_KEY], meta)) items[NR_META_KEY] = meta;
+  // Compare normalized, so a meta item saved by an older version (missing
+  // newer fields) isn't rewritten when nothing actually changed.
+  const existingMeta = existing[NR_META_KEY] ? nrMetaPayload(nrAssemble(existing[NR_META_KEY], {})) : null;
+  if (!nrSame(existingMeta, meta)) items[NR_META_KEY] = meta;
   for (const [host, settings] of Object.entries(state.sites || {})) {
     const key = NR_SITE_PREFIX + host;
     if (!nrSame(existing[key], settings)) items[key] = settings;
@@ -282,6 +412,10 @@ async function nrPatchMeta(patch) {
   const next = {
     globalEnabled: patch.globalEnabled !== undefined ? patch.globalEnabled : current.globalEnabled,
     autoSkipDark: patch.autoSkipDark !== undefined ? patch.autoSkipDark : current.autoSkipDark,
+    followSystem: patch.followSystem !== undefined ? !!patch.followSystem : current.followSystem,
+    pdfDark: patch.pdfDark !== undefined ? !!patch.pdfDark : current.pdfDark,
+    allowList: patch.allowList !== undefined ? nrNormalizeHostList(patch.allowList) : current.allowList,
+    disallowList: patch.disallowList !== undefined ? nrNormalizeHostList(patch.disallowList) : current.disallowList,
     schedule: patch.schedule ? { ...current.schedule, ...patch.schedule } : current.schedule,
     defaults: patch.defaults ? { ...current.defaults, ...patch.defaults } : current.defaults
   };
@@ -326,27 +460,62 @@ function nrIsOurKey(key) {
 }
 
 function nrPopupStatus(state, hostname, runtime) {
-  if (!hostname) return { active: false, label: "This page can't be themed" };
-  if (!state.globalEnabled) return { active: false, label: "Off everywhere" };
-  if (!nrWithinSchedule(state)) return { active: false, label: "Outside scheduled hours" };
+  if (!hostname) return { active: false, label: "This page can't be themed", labelKey: "statusCantTheme" };
+  if (!state.globalEnabled) return { active: false, label: "Off everywhere", labelKey: "statusOffEverywhere" };
+  if (state.followSystem && runtime && runtime.systemDark === false)
+    return { active: false, label: "Off (system is light)", labelKey: "statusSystemLight" };
+  if (!nrWithinSchedule(state)) return { active: false, label: "Outside scheduled hours", labelKey: "statusOutsideHours" };
+  if (nrListDecision(state, hostname) === "disallow")
+    return { active: false, label: "Off (disallow list)", labelKey: "statusDisallowed" };
   const settings = nrSettingsFor(state, hostname);
-  if (!settings.enabled) return { active: false, label: "Off for this site" };
-  if (runtime && runtime.skippedDark) return { active: false, label: "Left alone (already dark)" };
-  if (runtime && runtime.active === false) return { active: false, label: "Dark mode is off" };
-  if (runtime && runtime.active === true) return { active: true, label: "Dark mode is on" };
-  return { active: true, label: "Dark mode is on" };
+  if (!settings.enabled) return { active: false, label: "Off for this site", labelKey: "statusOffSite" };
+  if (runtime && runtime.skippedDark) return { active: false, label: "Left alone (already dark)", labelKey: "statusAlreadyDark" };
+  if (runtime && runtime.active === false) return { active: false, label: "Dark mode is off", labelKey: "statusOff" };
+  return { active: true, label: "Dark mode is on", labelKey: "statusOn" };
+}
+
+// Build a report-a-site payload. Domain only by default: the page path
+// and query are included only when the user explicitly opts in. Nothing
+// here sends anything; the popup opens the prefilled issue on Send.
+function nrBuildReport(input) {
+  const host = String((input && input.hostname) || "").toLowerCase();
+  const category = NR_REPORT_CATEGORIES.includes(input && input.category) ? input.category : "other";
+  const note = String((input && input.note) || "").trim().slice(0, 1000);
+  const s = (input && input.settings) || {};
+  let page = host;
+  if (input && input.includeFullUrl && input.url) {
+    try { page = new URL(input.url).href; } catch { page = host; }
+  }
+  const sliders = Object.keys(NR_SLIDER_DEFAULTS)
+    .map(k => `${k} ${nrSliderValue(s, k)}`).join(", ");
+  const title = `[site] ${host} — ${category}`;
+  const body = [
+    `Site: ${page}`,
+    `Problem: ${category}`,
+    note ? `Note: ${note}` : null,
+    `Engine: ${s.mode === "filter" ? "filter" : "dynamic"}`,
+    `Sliders: ${sliders}`,
+    `Extension: Dark Wrider ${(input && input.version) || "unknown"}`,
+    `Browser: ${(input && input.browser) || "unknown"}`,
+    input && input.screenshot ? "Screenshot: downloaded locally, to be attached by the reporter." : null
+  ].filter(Boolean).join("\n");
+  const url = "https://github.com/vivdigital/dark-wrider/issues/new?title=" +
+    encodeURIComponent(title) + "&body=" + encodeURIComponent(body);
+  return { title, body, url };
 }
 
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     NR_META_KEY, NR_SITE_PREFIX, NR_LEGACY_META_KEY, NR_LEGACY_SITE_PREFIX,
-    NR_DEFAULTS, NR_NATIVE_DARK, NR_PREFER_FILTER,
+    NR_DEFAULTS, NR_NATIVE_DARK, NR_PREFER_FILTER, NR_REPORT_CATEGORIES, NR_SLIDER_DEFAULTS,
     NR_SYNC_ITEM_LIMIT,
-    nrHostMatches, nrHostFromUrl, nrUtf8Bytes, nrNormalizeImported,
+    nrHostMatches, nrHostFromUrl, nrHostChain, nrNormalizeHostList, nrListDecision,
+    nrListsAfterToggle, nrIsPdfUrl, nrSystemAllows, nrExplicitOn,
+    nrUtf8Bytes, nrNormalizeImported,
     nrSettingsFor, nrWithinSchedule, nrAssemble, nrMetaPayload,
-    nrSame, nrSlidersNeutral, nrSliderFilterValue, nrMigrateLegacyStorage,
+    nrSame, nrSliderValue, nrSlidersNeutral, nrSliderFilterValue, nrMigrateLegacyStorage,
     nrLoad, nrLoadForHost,
     nrSave, nrPatchMeta, nrSaveSite, nrRemoveSite, nrReplaceAll, nrIsOurKey,
-    nrPopupStatus
+    nrPopupStatus, nrBuildReport
   };
 }

@@ -5,6 +5,24 @@ All notable changes to Dark Wrider are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/).
 
+## [2.5.0] - 2026-12-30
+
+### Added
+
+- Warmth, Saturation, and Dim sliders alongside the existing per-site sliders.
+- Follow system light/dark setting: when on, theming pauses while the operating system or browser color scheme is light and resumes when it turns dark.
+- Subdomain preferences: settings saved for a domain are inherited by its subdomains, and a subdomain's own settings override them.
+- Always-allow and never-theme domain lists in Settings. A domain covers its subdomains, and the most specific entry wins.
+- Embedded PDFs are darkened in Dynamic mode (toggle in Settings). Chrome's built-in PDF viewer cannot be themed by extensions, so a bare PDF tab is unchanged; the popup says so on PDF tabs.
+- Report this site in the popup: pick a problem category and an optional note, then Send opens a prefilled GitHub issue for review. The report contains the domain only unless full-URL inclusion is explicitly checked; a screenshot is downloaded locally only when that option is checked, for manual attachment. Nothing is sent before Send is pressed.
+- Popup and listing strings in Spanish, Portuguese (Brazil), German, French, and Japanese, in addition to English.
+
+## [2.4.18] - 2026-12-30
+
+### Fixed
+
+- Pages left alone (site off, or already dark) could still get hover colour changes. Async scan/observer/hover work now stops when theming is off, pending hover refreshes are cancelled on removal, and already-dark detection samples more of the page including the page background, so split-pane layouts with dark chrome are recognised.
+
 ## [2.4.17] - 2026-12-29
 
 ### Changed

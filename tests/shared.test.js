@@ -72,7 +72,7 @@ describe("slider filter helpers", () => {
     assert.equal(nrSlidersNeutral({ brightness: 90, contrast: 100, sepia: 0, grayscale: 0 }), false);
     assert.match(
       nrSliderFilterValue({ brightness: 90, contrast: 110, sepia: 10, grayscale: 20 }),
-      /brightness\(0\.9\) contrast\(1\.1\) sepia\(0\.1\) grayscale\(0\.2\)/
+      /brightness\(0\.9\) contrast\(1\.1\) saturate\(1\) sepia\(0\.1\) grayscale\(0\.2\)/
     );
   });
 });

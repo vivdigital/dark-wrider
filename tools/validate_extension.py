@@ -79,6 +79,22 @@ def main():
         if default_icon.get(str(size)) != f"icons/icon{size}.png":
             errors.append(f"manifest action.default_icon.{size} should be icons/icon{size}.png")
 
+    if manifest.get("default_locale") != "en":
+        errors.append("manifest default_locale should be en")
+    for loc in ("en", "es", "pt_BR", "de", "fr", "ja"):
+        rel = f"_locales/{loc}/messages.json"
+        path = os.path.join(ROOT, rel)
+        if not os.path.isfile(path):
+            errors.append(f"missing {rel}")
+            continue
+        try:
+            with open(path, encoding="utf-8") as fh:
+                messages = json.load(fh)
+            if len((messages.get("appDesc") or {}).get("message", "")) > 132:
+                errors.append(f"{rel} appDesc exceeds 132 characters")
+        except Exception:
+            errors.append(f"{rel} is not valid JSON")
+
     version = manifest.get("version")
     if not version:
         errors.append("manifest version is missing")
