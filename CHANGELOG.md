@@ -9,13 +9,24 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- Warmth, Saturation, and Dim sliders alongside the existing per-site sliders.
-- Follow system light/dark setting: when on, theming pauses while the operating system or browser color scheme is light and resumes when it turns dark.
-- Subdomain preferences: settings saved for a domain are inherited by its subdomains, and a subdomain's own settings override them.
-- Always-allow and never-theme domain lists in Settings. A domain covers its subdomains, and the most specific entry wins.
-- Embedded PDFs are darkened in Dynamic mode (toggle in Settings). Chrome's built-in PDF viewer cannot be themed by extensions, so a bare PDF tab is unchanged; the popup says so on PDF tabs.
-- Report this site in the popup: pick a problem category and an optional note, then Send opens a prefilled GitHub issue for review. The report contains the domain only unless full-URL inclusion is explicitly checked; a screenshot is downloaded locally only when that option is checked, for manual attachment. Nothing is sent before Send is pressed.
+- Auto: follow system. When on, pages are themed only while the operating system or browser color scheme is dark, and pages switch live when the system setting changes. Off by default.
+- Warmth, Saturation, and Dim sliders, grouped under a collapsible "More adjustments" section. Defaults are neutral; values are saved per site and in the defaults used everywhere.
+- OLED true black option, which uses a pure black base on darkened pages.
+- Dark scrollbars on pages darkened in Filter mode, matching the dark scrollbars Dynamic mode already drew. Skipped and disabled pages are untouched.
+- Always allow and Never theme domain lists in Settings. A domain covers its subdomains, and the most specific entry wins. The Alt+Shift+D site shortcut now overrides a list entry the same way the popup toggle does.
+- Native-dark registry: a small built-in list of always-dark sites, checked before the already-dark sampler.
+- Report this site in the popup: pick a problem and add an optional note, then Send opens a prefilled GitHub issue. The report contains only the domain, the problem category and the note.
+- Embedded PDFs are darkened in Dynamic mode (toggle in Settings). Chrome's built-in PDF viewer cannot be themed by extensions, so a bare PDF tab is unchanged; the popup says so on PDF tabs. The PDF stylesheet is added only on pages that contain a PDF and is removed when Dark Wrider turns off.
 - Popup and listing strings in Spanish, Portuguese (Brazil), German, French, and Japanese, in addition to English.
+
+### Changed
+
+- Subdomain preferences: settings saved for a domain are inherited by its subdomains, and a subdomain's own settings override them.
+- Includes the 2.4.18 fixes for disabled, scheduled-off and already-dark pages.
+
+### Fixed
+
+- Per-site settings are read again on single-label hosts such as localhost.
 
 ## [2.4.18] - 2026-12-30
 

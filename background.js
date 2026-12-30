@@ -25,7 +25,15 @@ chrome.commands.onCommand.addListener(async (command) => {
     const found = await activeHostname();
     if (!found || !found.hostname) return;
     const current = nrSettingsFor(state, found.hostname);
-    await nrSaveSite(found.hostname, { ...current, enabled: !current.enabled });
+    const on = !current.enabled;
+    // Same rule as the popup toggle: an explicit shortcut toggle wins over
+    // an allow/never-theme list entry for a parent domain.
+    const lists = nrListsAfterToggle(state, found.hostname, on);
+    if (JSON.stringify(lists.allowList) !== JSON.stringify(nrNormalizeHostList(state.allowList)) ||
+        JSON.stringify(lists.disallowList) !== JSON.stringify(nrNormalizeHostList(state.disallowList))) {
+      await nrPatchMeta(lists);
+    }
+    await nrSaveSite(found.hostname, { ...current, enabled: on });
   } catch { /* sync quota or transient storage error */ }
 });
 

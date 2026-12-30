@@ -86,14 +86,8 @@
   "reportNote": {
     "message": "Optional note"
   },
-  "reportFullUrl": {
-    "message": "Include full page URL (default: domain only)"
-  },
-  "reportScreenshot": {
-    "message": "Download a screenshot to attach"
-  },
   "reportHint": {
-    "message": "Nothing is sent until you press Send. Send opens a prefilled GitHub issue you can review first."
+    "message": "Only this site's domain, the problem and your note go into the report. Send opens a prefilled GitHub issue you can review before submitting."
   },
   "reportSend": {
     "message": "Send report"
@@ -111,7 +105,7 @@
     "message": "Leave already-dark sites alone"
   },
   "followSystem": {
-    "message": "Follow system light/dark"
+    "message": "Auto: follow system"
   },
   "pdfDark": {
     "message": "Darken embedded PDFs"
@@ -166,5 +160,11 @@
   },
   "statusOn": {
     "message": "Dark mode is on"
+  },
+  "moreAdjustments": {
+    "message": "More adjustments"
+  },
+  "oled": {
+    "message": "OLED true black"
   }
 }

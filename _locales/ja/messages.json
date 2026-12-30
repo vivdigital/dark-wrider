@@ -86,12 +86,6 @@
   "reportNote": {
     "message": "任意のメモ"
   },
-  "reportFullUrl": {
-    "message": "完全な URL を含める（既定：ドメインのみ）"
-  },
-  "reportScreenshot": {
-    "message": "添付用スクリーンショットをダウンロード"
-  },
   "reportHint": {
     "message": "送信を押すまで何も送信されません。確認用に入力済みの GitHub レポートが開きます。"
   },
@@ -166,5 +160,11 @@
   },
   "statusOn": {
     "message": "ダークモードはオン"
+  },
+  "moreAdjustments": {
+    "message": "More adjustments"
+  },
+  "oled": {
+    "message": "OLED true black"
   }
 }

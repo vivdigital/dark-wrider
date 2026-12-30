@@ -157,44 +157,35 @@ describe("report a site", () => {
   const base = {
     hostname: "news.example.com",
     url: "https://news.example.com/story/secret?token=abc",
+    includeFullUrl: true,
     category: "broken-layout",
     note: "menu overlaps",
     settings: { mode: "dynamic", brightness: 90 },
-    version: "2.5.0",
+    version: "3.0.0",
     browser: "Chrome 140.0"
   };
-  it("domain only by default — no path or query leaks", () => {
+  it("carries only the domain, category and typed note", () => {
     const r = S.nrBuildReport(base);
-    assert.ok(r.body.includes("Site: news.example.com"));
-    assert.ok(!r.body.includes("secret"));
-    assert.ok(!r.body.includes("token"));
-    assert.ok(!decodeURIComponent(r.url).includes("secret"));
-  });
-  it("full URL only on explicit opt-in", () => {
-    const r = S.nrBuildReport({ ...base, includeFullUrl: true });
-    assert.ok(r.body.includes("https://news.example.com/story/secret?token=abc"));
-  });
-  it("payload carries category, note, engine, sliders, versions", () => {
-    const r = S.nrBuildReport(base);
-    for (const part of ["broken-layout", "menu overlaps", "Engine: dynamic",
-      "brightness 90", "warmth 0", "Dark Wrider 2.5.0", "Chrome 140.0"]) {
-      assert.ok(r.body.includes(part), part);
+    assert.equal(r.body, "Site: news.example.com\nProblem: broken-layout\nNote: menu overlaps");
+    const decoded = decodeURIComponent(r.url);
+    for (const leak of ["secret", "token", "https://news", "Engine", "brightness", "Chrome 140"]) {
+      assert.ok(!decoded.includes(leak), leak);
     }
     assert.ok(r.url.startsWith("https://github.com/vivdigital/dark-wrider/issues/new?title="));
   });
   it("unknown category falls back, note is capped", () => {
     const r = S.nrBuildReport({ ...base, category: "nope", note: "x".repeat(5000) });
     assert.ok(r.body.includes("Problem: other"));
-    assert.ok(r.body.length < 2000);
+    assert.ok(r.body.length < 1100);
   });
-  it("popup only opens the issue from the Send handler", () => {
+  it("popup only opens the issue from the Send handler and offers no URL or screenshot option", () => {
     const popup = read("popup.js");
     assert.ok(popup.includes('$("report-send").onclick'));
-    assert.ok(popup.includes("captureVisibleTab"));
+    assert.ok(!popup.includes("captureVisibleTab"));
     const html = read("popup.html");
-    for (const id of ["report-category", "report-note", "report-full-url", "report-screenshot", "report-send"]) {
-      assert.ok(html.includes(`id="${id}"`), id);
-    }
+    for (const id of ["report-category", "report-note", "report-send"]) assert.ok(html.includes(`id="${id}"`), id);
+    assert.ok(!html.includes('id="report-full-url"'));
+    assert.ok(!html.includes('id="report-screenshot"'));
   });
 });
 
@@ -215,7 +206,7 @@ describe("localization", () => {
   });
   it("manifest uses default_locale and message placeholders", () => {
     const m = JSON.parse(read("manifest.json"));
-    assert.equal(m.version, "2.5.0");
+    assert.equal(m.version, "3.0.0");
     assert.equal(m.default_locale, "en");
     assert.equal(m.name, "__MSG_appName__");
     assert.equal(m.description, "__MSG_appDesc__");

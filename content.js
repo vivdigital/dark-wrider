@@ -25,6 +25,10 @@
   const ATTR = "data-dw-fixed";
   const FLASH_KEY = "darkWrider:flash:" + HOST;
   const LITE = HOST === "mail.google.com" || HOST === "calendar.google.com";
+
+  // Follow system: read the OS/browser colour scheme synchronously.
+  const schemeQuery = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+  function systemDark() { return schemeQuery ? schemeQuery.matches : true; }
   const MAX_FIX = LITE ? 2500 : 9000;
   const CHUNK = LITE ? 250 : 600;
 
@@ -55,7 +59,8 @@
       : `hsl(${Math.round(h)},${Math.round(s * 100)}%,${Math.round(l * 100)}%)`;
   // Obsidian palette sampled from Grok Bot: canvas #121212, elevated
   // surfaces #1f1f1f/#202020, hairlines ~#2e2e30, text #f5f5f5.
-  const BASE_L = 18 / 255; // #121212
+  let BASE_L = 18 / 255; // #121212; 0 with OLED true black
+  function syncOledBase() { BASE_L = oledOn() ? 0 : 18 / 255; }
   // Pale blue/blue-grey UI chrome (Google #f0f4f9, #edf2fa, #e8f0fe ...)
   // is very light with little actual chroma. Kept blue it turns into dark
   // navy slabs, so it is neutralised to graphite. Stronger tints (pale
@@ -107,7 +112,7 @@
       const c = parseRGB(getComputedStyle(n).backgroundColor);
       if (c && c.a > 0.5) return c;
     }
-    return { r: 18, g: 18, b: 18, a: 1 }; // #121212 base
+    return oledOn() ? { r: 0, g: 0, b: 0, a: 1 } : { r: 18, g: 18, b: 18, a: 1 }; // base
   }
   function isButtonLike(el) {
     const tag = el.tagName;
@@ -123,12 +128,14 @@
 
   // ---------- sheets ----------
   function baseSheet(s) {
+    syncOledBase();
+    const base = oledOn() ? "#000000" : "#121212";
     const adj = nrSliderFilterValue(s);
     const filterRule = adj ? `filter: ${adj} !important;` : "";
     return `
-      html { background: #121212 !important; color-scheme: dark !important;
+      html { background: ${base} !important; color-scheme: dark !important;
              ${filterRule} }
-      body { background-color: #121212 !important; color: #f5f5f5 !important; }
+      body { background-color: ${base} !important; color: #f5f5f5 !important; }
       /* Hyperlinks are bright white (Fred, v2.4.5) instead of lightened
          blue/lavender; underlines/decorations are left to the site so
          links stay distinguishable from body text. */
@@ -136,9 +143,10 @@
       input, textarea, select, button { color-scheme: dark !important; }
       input::placeholder, textarea::placeholder { color: #8a8a8a !important; }
       ::selection { background: #3c5a99 !important; color: #fff !important; }
+      html { scrollbar-color: #3e3e40 ${oledOn() ? "#000000" : "#181819"}; }
       ::-webkit-scrollbar { width: 12px; height: 12px; }
       ::-webkit-scrollbar-thumb { background: #3e3e40 !important; border-radius: 6px; }
-      ::-webkit-scrollbar-track { background: #181819 !important; }
+      ::-webkit-scrollbar-track { background: ${oledOn() ? "#000000" : "#181819"} !important; }
       hr { border-color: #2e2e30 !important; }${IS_SHEETS ? `
       ${GRID_CANVAS} { filter: ${SHEETS_CANVAS_DYNAMIC} !important; }` : ""}
       /* Rows/items whose :hover background lives in a stylesheet are not
@@ -164,6 +172,12 @@
     const inv = `invert(1) hue-rotate(180deg)${adj ? " " + adj : ""}`;
     return `
       html { filter: ${inv} !important; background: #ffffff !important; color-scheme: dark !important; }
+      /* Dark scrollbars. The page inversion also flips scrollbar colours,
+         so these are the inverse of the dark thumb/track. */
+      html { scrollbar-color: #c1c1bf #e7e7e6; }
+      ::-webkit-scrollbar { width: 12px; height: 12px; }
+      ::-webkit-scrollbar-thumb { background: #c1c1bf !important; border-radius: 6px; }
+      ::-webkit-scrollbar-track { background: #e7e7e6 !important; }
       /* iframes are NOT re-inverted: embedded light content should darken
          with the page, and subframes skip theming in Filter mode so
          nothing double-inverts. Photos/video are re-inverted to normal. */
@@ -679,6 +693,10 @@
         fresh.push(...redo);
       }
       if (fresh.length) enqueue(fresh);
+      // PDFs embedded after load (SPA viewers) still get the PDF sheet.
+      if (lastState && fresh.length && !injectedStyles.some(n => n.id === PDF_ID)) {
+        syncPdfSheet(lastState, nrSettingsFor(lastState, HOST), isActive);
+      }
     });
     observer = own;
     // Attribute changes are watched too, but our own inline-style writes
@@ -735,37 +753,6 @@
     step();
   }
 
-  // ---------- PDF dark ----------
-  // Chrome's built-in PDF viewer is a privileged page extensions cannot
-  // script, so a bare .pdf tab cannot be themed from here. What can be
-  // themed: PDFs embedded in a page (<embed>/<object>/<iframe>), PDF
-  // documents the browser renders as a page, and pdf.js-style viewers
-  // whose pages are canvases. In Filter mode the page inversion already
-  // darkens embedded PDFs, so this sheet is Dynamic-only.
-  function pdfSheet(s) {
-    const adj = nrSliderFilterValue(s);
-    const inv = `invert(0.9) hue-rotate(180deg)${adj ? " " + adj : ""}`;
-    const wholeDoc = document.contentType === "application/pdf";
-    return `
-      embed[type="application/pdf"], object[type="application/pdf"],
-      iframe[src$=".pdf"], iframe[src*=".pdf?"], iframe[src*=".pdf#"]
-        { filter: ${inv} !important; background: #121212 !important; }
-      #viewerContainer .page canvas, .pdfViewer .page canvas
-        { filter: ${inv} !important; }${wholeDoc ? `
-      html { filter: ${inv} !important; background: #121212 !important; }` : ""}`;
-  }
-  function syncPdfSheet(state, s, active) {
-    const want = !!(active && state.pdfDark !== false && s.mode === "dynamic" && IS_TOP);
-    let el = document.getElementById(PDF_ID);
-    if (!want) { if (el) el.remove(); return; }
-    if (!el) {
-      el = document.createElement("style");
-      el.id = PDF_ID;
-      (document.head || document.documentElement).appendChild(el);
-    }
-    el.textContent = pdfSheet(s);
-  }
-
   // ---------- apply ----------
   let currentKey = null; // signature of structural settings (not sliders)
   let isActive = false;
@@ -809,6 +796,57 @@
   // A native dark theme can appear after the first decision, for example
   // when the body is still empty or a mail app finishes rendering.
   let darkCheckTimer = null;
+  // ---------- PDF dark ----------
+  // Chrome's built-in PDF viewer is a privileged page extensions cannot
+  // script, so a bare .pdf tab cannot be themed from here. What can be
+  // themed: PDFs embedded in a page (<embed>/<object>/<iframe>), PDF
+  // documents the browser renders as a page, and pdf.js-style viewers
+  // whose pages are canvases. In Filter mode the page inversion already
+  // darkens embedded PDFs, so this sheet is Dynamic-only. The sheet is
+  // only added when the page actually contains a PDF, and it is tracked
+  // with the other injected styles so turning off removes it.
+  const PDF_SELECTOR = 'embed[type="application/pdf"], object[type="application/pdf"], ' +
+    'iframe[src$=".pdf"], iframe[src*=".pdf?"], iframe[src*=".pdf#"], ' +
+    '#viewerContainer .page canvas, .pdfViewer .page canvas';
+  function pageHasPdf() {
+    if (document.contentType === "application/pdf") return true;
+    try { return !!document.querySelector(PDF_SELECTOR); } catch (e) { return false; }
+  }
+  function pdfSheet(s) {
+    const adj = nrSliderFilterValue(s);
+    const inv = "invert(0.9) hue-rotate(180deg)" + (adj ? " " + adj : "");
+    const wholeDoc = document.contentType === "application/pdf";
+    const bg = oledOn() ? "#000000" : "#121212";
+    return "\n      embed[type=\"application/pdf\"], object[type=\"application/pdf\"],\n" +
+      "      iframe[src$=\".pdf\"], iframe[src*=\".pdf?\"], iframe[src*=\".pdf#\"]\n" +
+      "        { filter: " + inv + " !important; background: " + bg + " !important; }\n" +
+      "      #viewerContainer .page canvas, .pdfViewer .page canvas\n" +
+      "        { filter: " + inv + " !important; }" + (wholeDoc ? "\n      html { filter: " + inv + " !important; background: " + bg + " !important; }" : "");
+  }
+  function syncPdfSheet(state, s, active) {
+    const eligible = !!(active && state.pdfDark !== false && s.mode === "dynamic" && IS_TOP);
+    if (eligible && !document.body) schedulePdfRecheck();
+    const want = eligible && pageHasPdf();
+    const el = injectedStyles.find(n => n.id === PDF_ID);
+    if (!want) {
+      if (el) { el.remove(); injectedStyles = injectedStyles.filter(n => n !== el); }
+      return;
+    }
+    if (el) el.textContent = pdfSheet(s);
+    else addStyle(PDF_ID, pdfSheet(s));
+  }
+  // At document_start the body (and any embedded PDF) does not exist yet,
+  // so check again once the document has been parsed.
+  let pdfRecheckPending = false;
+  function schedulePdfRecheck() {
+    if (pdfRecheckPending || document.readyState !== "loading") return;
+    pdfRecheckPending = true;
+    document.addEventListener("DOMContentLoaded", () => {
+      pdfRecheckPending = false;
+      if (lastState && isActive) syncPdfSheet(lastState, nrSettingsFor(lastState, HOST), isActive);
+    }, { once: true });
+  }
+
   let stopDarkLifecycle = null;
 
   function stopDarkChecks() {
@@ -818,7 +856,7 @@
 
   function automaticSkipAllowed() {
     return !!(isActive && document.body && lastState && lastState.autoSkipDark &&
-      !(lastState.sites[HOST] && lastState.sites[HOST].enabled === true));
+      !nrExplicitOn(lastState, HOST));
   }
 
   function underlyingPageIsDark() {
@@ -902,21 +940,20 @@
     }
   }
 
+  // Curated native-dark registry, checked before the sampler.
+  function curatedNativeDark() {
+    return nrCuratedNativeDark(HOST);
+  }
+
+  function oledOn() { return !!(lastState && lastState.oled); }
+
   function pageIsAlreadyDark() {
     if (!document.body) return false;
     // Sample what is actually on screen, not just <body>: dashboards like
     // SMTP2GO have a dark sidebar/body but a white main area, which fooled
     // the old body-only check into skipping the page entirely.
-    const pts = [[0.5, 0.5], [0.65, 0.4], [0.35, 0.6], [0.5, 0.25], [0.75, 0.65],
-                 [0.15, 0.3], [0.15, 0.7], [0.85, 0.3], [0.85, 0.85], [0.5, 0.9]];
+    const pts = [[0.5, 0.5], [0.65, 0.4], [0.35, 0.6], [0.5, 0.25], [0.75, 0.65]];
     let dark = 0, light = 0;
-    // Split-pane apps (dark chrome, light reading pane) fooled the old
-    // 5-point sample. The page's own html/body background is a strong
-    // signal of its native theme, so it votes too.
-    for (const el of [document.documentElement, document.body]) {
-      const bg = parseRGB(getComputedStyle(el).backgroundColor);
-      if (bg && bg.a > 0.05) { if (luminance(bg) < 0.3) dark += 2; else light += 2; }
-    }
     for (const [fx, fy] of pts) {
       let el = document.elementFromPoint(innerWidth * fx, innerHeight * fy);
       while (el && el !== document.documentElement) {
@@ -969,7 +1006,7 @@
 
   function injectPreStyle() {
     if (injectedStyles.some(el => el.id === STYLE_ID)) return;
-    addStyle(STYLE_ID, "html{background:#121212!important;color-scheme:dark!important}");
+    addStyle(STYLE_ID, "html{background:" + (oledOn() ? "#000000" : "#121212") + "!important;color-scheme:dark!important}");
     currentKey = "pre";
   }
 
@@ -994,10 +1031,12 @@
       // Subframes in Filter mode: the top page's inversion darkens the
       // frame; theming inside it as well would double-invert.
       (IS_TOP || s.mode !== "filter");
-    const skipDark = state.autoSkipDark && !alreadyActive && !explicitOn && pageIsAlreadyDark();
+    // The curated registry is checked before the sampler.
+    const skipDark = state.autoSkipDark && !alreadyActive && !explicitOn &&
+      (curatedNativeDark() || pageIsAlreadyDark());
     skippedDark = !!skipDark;
     const active = permitted && !skipDark;
-    const key = active ? s.mode + "|" + (s.customCss || "") : "off";
+    const key = active ? s.mode + "|" + (s.customCss || "") + (state.oled ? "|oled" : "") : "off";
     isActive = !!active;
 
     if (key === currentKey) {
@@ -1037,10 +1076,12 @@
     }
   }
 
-  const schemeQuery = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
-  function systemDark() { return schemeQuery ? schemeQuery.matches : true; }
   if (schemeQuery && schemeQuery.addEventListener) {
-    schemeQuery.addEventListener("change", () => { if (lastState && lastState.followSystem) loadAndApply(); });
+    schemeQuery.addEventListener("change", () => {
+      if (!lastState) return;
+      // Follow-system reacts to live OS changes.
+      if (lastState.followSystem) loadAndApply();
+    });
   }
 
   let lastState = null;
@@ -1056,6 +1097,7 @@
       const explicitOn = nrExplicitOn(lastState, HOST);
       const maySkipDark = lastState.autoSkipDark && !explicitOn;
       const permitted = !!(lastState.globalEnabled && s.enabled && nrWithinSchedule(lastState) &&
+        nrSystemAllows(lastState, systemDark()) &&
         (IS_TOP || s.mode !== "filter"));
       // Disabled, off-schedule and inherited Filter-mode frames leave the
       // page alone immediately, without waiting or observing the document.

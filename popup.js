@@ -119,6 +119,7 @@ function refreshUI() {
   $("auto-skip").checked = state.autoSkipDark;
   if ($("follow-system")) $("follow-system").checked = !!state.followSystem;
   if ($("pdf-dark")) $("pdf-dark").checked = state.pdfDark !== false;
+  if ($("oled")) $("oled").checked = !!state.oled;
   if ($("allow-list") && document.activeElement !== $("allow-list"))
     $("allow-list").value = (state.allowList || []).join("\n");
   if ($("disallow-list") && document.activeElement !== $("disallow-list"))
@@ -288,6 +289,12 @@ function bind() {
     await refreshRuntime();
     refreshUI();
   };
+  if ($("oled")) $("oled").onchange = async e => {
+    state.oled = e.target.checked;
+    await nrPatchMeta({ oled: state.oled });
+    await refreshRuntime();
+    refreshUI();
+  };
   if ($("pdf-dark")) $("pdf-dark").onchange = async e => {
     state.pdfDark = e.target.checked;
     await nrPatchMeta({ pdfDark: state.pdfDark });
@@ -305,28 +312,11 @@ function bind() {
   };
   if ($("report-send")) $("report-send").onclick = async () => {
     if (!hostname) { showNote("This page can't be reported."); return; }
-    const wantShot = !!($("report-screenshot") && $("report-screenshot").checked);
-    if (wantShot && chrome.tabs && chrome.tabs.captureVisibleTab) {
-      try {
-        const dataUrl = await chrome.tabs.captureVisibleTab(null, { format: "png" });
-        const a = document.createElement("a");
-        a.href = dataUrl;
-        a.download = "dark-wrider-report-" + hostname + ".png";
-        a.click();
-      } catch { showNote("Couldn't capture a screenshot; the report will open without one."); }
-    }
-    const ua = (typeof navigator !== "undefined" && navigator.userAgent) || "";
-    const chromeMatch = /Chrome\/(\d+[\d.]*)/.exec(ua);
+    // Domain, problem category and the typed note only.
     const report = nrBuildReport({
       hostname,
-      url: tabUrl,
-      includeFullUrl: !!($("report-full-url") && $("report-full-url").checked),
       category: $("report-category") ? $("report-category").value : "other",
-      note: $("report-note") ? $("report-note").value : "",
-      settings,
-      version: (chrome.runtime.getManifest && chrome.runtime.getManifest().version) || "",
-      browser: chromeMatch ? "Chrome " + chromeMatch[1] : ua.slice(0, 80),
-      screenshot: wantShot
+      note: $("report-note") ? $("report-note").value : ""
     });
     // Explicit Send only: open the prefilled issue for review. Nothing
     // has been transmitted before this click.

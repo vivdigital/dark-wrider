@@ -86,12 +86,6 @@
   "reportNote": {
     "message": "Note facultative"
   },
-  "reportFullUrl": {
-    "message": "Inclure l'URL complète (par défaut : domaine seul)"
-  },
-  "reportScreenshot": {
-    "message": "Télécharger une capture à joindre"
-  },
   "reportHint": {
     "message": "Rien n'est envoyé avant de cliquer sur Envoyer. Un rapport GitHub prérempli s'ouvrira pour vérification."
   },
@@ -166,5 +160,11 @@
   },
   "statusOn": {
     "message": "Le mode sombre est activé"
+  },
+  "moreAdjustments": {
+    "message": "More adjustments"
+  },
+  "oled": {
+    "message": "OLED true black"
   }
 }

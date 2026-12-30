@@ -23,6 +23,30 @@ icons: `pip install Pillow && python3 tools/make_icons.py`. Tests:
 
 See [CHANGELOG.md](CHANGELOG.md) for release notes.
 
+## What's new in v3.0.0
+
+- **Auto: follow system.** Settings → "Auto: follow system" makes Dark Wrider theme pages only while your operating system or browser uses a dark color scheme, and switch live when that changes. It is off by default, so existing behavior is unchanged.
+- **More adjustments.** Warmth (reduces blue light), Saturation and Dim sliders, grouped under a collapsible "More adjustments" section. All default to neutral and are saved per site and in the defaults used everywhere.
+- **OLED true black.** Settings → "OLED true black" uses a pure black base instead of `#121212` on darkened pages.
+- **Dark scrollbars** on pages Dark Wrider darkens, in both engines. Pages that are skipped or disabled are not touched.
+- **Keyboard shortcut.** Alt+Shift+D toggles the current site; Alt+Shift+A toggles Dark Wrider everywhere.
+- **Subdomain settings.** Settings saved for a domain apply to its subdomains, and a subdomain's own settings override them.
+- **Always allow / Never theme lists** in Settings. A domain covers its subdomains, and the most specific entry wins. Toggling a site in the popup or with the shortcut overrides a list entry for that site.
+- **Native-dark registry.** A small built-in list of sites that are always dark is checked before the already-dark sampler.
+- **Report this site.** The popup opens a prefilled GitHub issue containing only the site's domain, the problem category and your note. Nothing is sent until you submit the issue yourself.
+- **Embedded PDFs** in Dynamic mode are darkened (Settings → "Darken embedded PDFs"). Chrome's built-in PDF viewer cannot be themed by extensions, so a bare PDF tab stays as it is.
+- **Languages.** Popup strings in English, Spanish, Portuguese (Brazil), German, French and Japanese, following the browser language.
+- Includes the 2.4.18 fixes: disabled, scheduled-off and already-dark sites are left untouched, turning Dark Wrider off restores the original styles exactly, and pages that switch to their own dark theme are rechecked.
+
+### When is a page darkened?
+
+Dark Wrider decides in this order:
+
+1. **Per-site setting.** An explicit choice for the site (the popup toggle, the Alt+Shift+D shortcut, or an Always allow / Never theme list entry) decides whether the site may be themed. The most specific entry wins.
+2. **Global off.** If "Dark Wrider on everywhere" is off, no site is themed.
+3. **Auto: follow system, and the schedule.** If "Auto: follow system" is on, pages are themed only while the system color scheme is dark. If scheduled hours are on, pages are themed only during those hours. When both are on, both must allow it.
+4. **Already dark.** If "Leave already-dark sites alone" is on and the site was not explicitly turned on, pages that are already dark are left untouched.
+
 ## What's new in v2.4.6
 
 - Popup restyled from navy to the neutral Obsidian palette; the Wrider Red accent is unchanged.

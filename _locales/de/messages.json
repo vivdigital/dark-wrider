@@ -86,12 +86,6 @@
   "reportNote": {
     "message": "Optionale Notiz"
   },
-  "reportFullUrl": {
-    "message": "Vollständige URL einfügen (Standard: nur Domain)"
-  },
-  "reportScreenshot": {
-    "message": "Screenshot zum Anhängen herunterladen"
-  },
   "reportHint": {
     "message": "Es wird nichts gesendet, bis du auf Senden klickst. Dann öffnet sich ein vorausgefüllter GitHub-Bericht zur Prüfung."
   },
@@ -166,5 +160,11 @@
   },
   "statusOn": {
     "message": "Dunkelmodus ist an"
+  },
+  "moreAdjustments": {
+    "message": "More adjustments"
+  },
+  "oled": {
+    "message": "OLED true black"
   }
 }

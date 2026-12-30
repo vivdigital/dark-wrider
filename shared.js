@@ -20,6 +20,7 @@ const NR_DEFAULTS = {
   autoSkipDark: true,
   followSystem: false,
   pdfDark: true,
+  oled: false,
   allowList: [],
   disallowList: [],
   schedule: { enabled: false, start: "19:00", end: "07:00" },
@@ -32,6 +33,16 @@ const NR_NATIVE_DARK = [
   "reddit.com","discord.com","netflix.com","spotify.com","twitch.tv",
   "github.com","chatgpt.com","claude.ai"
 ];
+// Curated native-dark registry, written by us: well-known sites whose own
+// design is always dark. They are already off by default through the
+// native-dark presets; listing them here means that even when a user turns
+// one on globally, the page is still recognised as already dark before the
+// sampler runs and left untouched, unless the user explicitly turns that
+// site on. Sites with both light and dark themes (such as Gmail) are not
+// listed, because a host-only rule would wrongly skip their light theme.
+const NR_CURATED_NATIVE_DARK = [
+  "netflix.com", "spotify.com", "twitch.tv", "discord.com"
+];
 const NR_PREFER_FILTER = ["docs.google.com","sheets.google.com","slides.google.com","drive.google.com"];
 
 const NR_SYNC_ITEM_LIMIT = 8192;
@@ -42,11 +53,23 @@ function nrHostMatches(hostname, list) {
 
 // A host and each parent domain, most specific first:
 // mail.example.com -> [mail.example.com, example.com]. Bare TLDs excluded.
+// Single-label hosts (localhost) and IP addresses are kept as-is, so their
+// own per-site settings are still read.
 function nrHostChain(hostname) {
-  const parts = String(hostname || "").toLowerCase().split(".").filter(Boolean);
+  if (hostname === "") return [""]; // fixture pages such as about:blank
+  const host = String(hostname || "").toLowerCase().replace(/\.$/, "");
+  if (!host) return [];
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.includes(":") || host.startsWith("[")) return [host];
+  const parts = host.split(".").filter(Boolean);
+  if (parts.length < 2) return [host];
   const chain = [];
   for (let i = 0; i + 1 < parts.length; i++) chain.push(parts.slice(i).join("."));
   return chain;
+}
+
+// True when the host is in the curated native-dark registry.
+function nrCuratedNativeDark(hostname) {
+  return nrHostMatches(String(hostname || "").toLowerCase(), NR_CURATED_NATIVE_DARK);
 }
 
 const NR_HOST_RE = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i;
@@ -211,6 +234,7 @@ function nrNormalizeImported(parsed) {
     autoSkipDark: parsed.autoSkipDark !== false,
     followSystem: parsed.followSystem === true,
     pdfDark: parsed.pdfDark !== false,
+    oled: parsed.oled === true,
     allowList: nrNormalizeHostList(parsed.allowList),
     disallowList: nrNormalizeHostList(parsed.disallowList),
     schedule: {
@@ -275,6 +299,7 @@ function nrAssemble(meta, sites) {
     autoSkipDark: m.autoSkipDark !== false,
     followSystem: m.followSystem === true,
     pdfDark: m.pdfDark !== false,
+    oled: m.oled === true,
     allowList: nrNormalizeHostList(m.allowList),
     disallowList: nrNormalizeHostList(m.disallowList),
     schedule: { ...NR_DEFAULTS.schedule, ...(m.schedule || {}) },
@@ -289,6 +314,7 @@ function nrMetaPayload(state) {
     autoSkipDark: state.autoSkipDark,
     followSystem: !!state.followSystem,
     pdfDark: state.pdfDark !== false,
+    oled: !!state.oled,
     allowList: nrNormalizeHostList(state.allowList),
     disallowList: nrNormalizeHostList(state.disallowList),
     schedule: state.schedule,
@@ -414,6 +440,7 @@ async function nrPatchMeta(patch) {
     autoSkipDark: patch.autoSkipDark !== undefined ? patch.autoSkipDark : current.autoSkipDark,
     followSystem: patch.followSystem !== undefined ? !!patch.followSystem : current.followSystem,
     pdfDark: patch.pdfDark !== undefined ? !!patch.pdfDark : current.pdfDark,
+    oled: patch.oled !== undefined ? !!patch.oled : current.oled,
     allowList: patch.allowList !== undefined ? nrNormalizeHostList(patch.allowList) : current.allowList,
     disallowList: patch.disallowList !== undefined ? nrNormalizeHostList(patch.disallowList) : current.disallowList,
     schedule: patch.schedule ? { ...current.schedule, ...patch.schedule } : current.schedule,
@@ -474,30 +501,19 @@ function nrPopupStatus(state, hostname, runtime) {
   return { active: true, label: "Dark mode is on", labelKey: "statusOn" };
 }
 
-// Build a report-a-site payload. Domain only by default: the page path
-// and query are included only when the user explicitly opts in. Nothing
-// here sends anything; the popup opens the prefilled issue on Send.
+// Build a report-a-site payload. It carries only the domain, the chosen
+// problem category and the note the user typed: never the page URL, path,
+// query, or page content. Nothing here sends anything; the popup opens the
+// prefilled public issue on Send, and the user submits it there.
 function nrBuildReport(input) {
   const host = String((input && input.hostname) || "").toLowerCase();
   const category = NR_REPORT_CATEGORIES.includes(input && input.category) ? input.category : "other";
   const note = String((input && input.note) || "").trim().slice(0, 1000);
-  const s = (input && input.settings) || {};
-  let page = host;
-  if (input && input.includeFullUrl && input.url) {
-    try { page = new URL(input.url).href; } catch { page = host; }
-  }
-  const sliders = Object.keys(NR_SLIDER_DEFAULTS)
-    .map(k => `${k} ${nrSliderValue(s, k)}`).join(", ");
-  const title = `[site] ${host} — ${category}`;
+  const title = "[site] " + host + " \u2014 " + category;
   const body = [
-    `Site: ${page}`,
-    `Problem: ${category}`,
-    note ? `Note: ${note}` : null,
-    `Engine: ${s.mode === "filter" ? "filter" : "dynamic"}`,
-    `Sliders: ${sliders}`,
-    `Extension: Dark Wrider ${(input && input.version) || "unknown"}`,
-    `Browser: ${(input && input.browser) || "unknown"}`,
-    input && input.screenshot ? "Screenshot: downloaded locally, to be attached by the reporter." : null
+    "Site: " + host,
+    "Problem: " + category,
+    note ? "Note: " + note : null
   ].filter(Boolean).join("\n");
   const url = "https://github.com/vivdigital/dark-wrider/issues/new?title=" +
     encodeURIComponent(title) + "&body=" + encodeURIComponent(body);
@@ -507,11 +523,11 @@ function nrBuildReport(input) {
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     NR_META_KEY, NR_SITE_PREFIX, NR_LEGACY_META_KEY, NR_LEGACY_SITE_PREFIX,
-    NR_DEFAULTS, NR_NATIVE_DARK, NR_PREFER_FILTER, NR_REPORT_CATEGORIES, NR_SLIDER_DEFAULTS,
+    NR_DEFAULTS, NR_NATIVE_DARK, NR_CURATED_NATIVE_DARK, NR_PREFER_FILTER, NR_REPORT_CATEGORIES, NR_SLIDER_DEFAULTS,
     NR_SYNC_ITEM_LIMIT,
     nrHostMatches, nrHostFromUrl, nrHostChain, nrNormalizeHostList, nrListDecision,
     nrListsAfterToggle, nrIsPdfUrl, nrSystemAllows, nrExplicitOn,
-    nrUtf8Bytes, nrNormalizeImported,
+    nrCuratedNativeDark, nrUtf8Bytes, nrNormalizeImported,
     nrSettingsFor, nrWithinSchedule, nrAssemble, nrMetaPayload,
     nrSame, nrSliderValue, nrSlidersNeutral, nrSliderFilterValue, nrMigrateLegacyStorage,
     nrLoad, nrLoadForHost,

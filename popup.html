@@ -47,15 +47,18 @@
       <label class="slider"><span data-i18n="sepia">Sepia</span> <output id="sepia-out"></output>
         <input type="range" id="sepia" min="0" max="100" step="1">
       </label>
-      <label class="slider"><span data-i18n="warmth">Warmth</span> <output id="warmth-out"></output>
-        <input type="range" id="warmth" min="0" max="100" step="1">
-      </label>
-      <label class="slider"><span data-i18n="saturation">Saturation</span> <output id="saturation-out"></output>
-        <input type="range" id="saturation" min="0" max="200" step="1">
-      </label>
-      <label class="slider"><span data-i18n="dim">Dim</span> <output id="dim-out"></output>
-        <input type="range" id="dim" min="0" max="100" step="1">
-      </label>
+      <details id="more-adjustments">
+        <summary data-i18n="moreAdjustments">More adjustments</summary>
+        <label class="slider"><span data-i18n="warmth">Warmth</span> <output id="warmth-out"></output>
+          <input type="range" id="warmth" min="0" max="100" step="1">
+        </label>
+        <label class="slider"><span data-i18n="saturation">Saturation</span> <output id="saturation-out"></output>
+          <input type="range" id="saturation" min="0" max="200" step="1">
+        </label>
+        <label class="slider"><span data-i18n="dim">Dim</span> <output id="dim-out"></output>
+          <input type="range" id="dim" min="0" max="100" step="1">
+        </label>
+      </details>
       <div class="row buttons">
         <button id="reset-site" data-i18n="resetSite">Reset this site</button>
         <button id="apply-all" data-i18n="useAsDefault">Use as default everywhere</button>
@@ -78,8 +81,6 @@
           </select>
         </label>
         <textarea id="report-note" rows="2" maxlength="1000" data-i18n-placeholder="reportNote" placeholder="Optional note"></textarea>
-        <label class="check"><input type="checkbox" id="report-full-url"> <span data-i18n="reportFullUrl">Include full page URL (default: domain only)</span></label>
-        <label class="check"><input type="checkbox" id="report-screenshot"> <span data-i18n="reportScreenshot">Download a screenshot to attach</span></label>
         <p class="hint" data-i18n="reportHint">Nothing is sent until you press Send. Send opens a prefilled GitHub issue you can review first.</p>
         <div class="row buttons"><button id="report-send" data-i18n="reportSend">Send report</button></div>
       </details>
@@ -96,7 +97,8 @@
     <section class="global">
       <label><input type="checkbox" id="global-enabled"> <span data-i18n="globalOn">Dark Wrider on everywhere</span></label>
       <label><input type="checkbox" id="auto-skip"> <span data-i18n="autoSkip">Leave already-dark sites alone</span></label>
-      <label><input type="checkbox" id="follow-system"> <span data-i18n="followSystem">Follow system light/dark</span></label>
+      <label><input type="checkbox" id="follow-system"> <span data-i18n="followSystem">Auto: follow system</span></label>
+      <label><input type="checkbox" id="oled"> <span data-i18n="oled">OLED true black</span></label>
       <label><input type="checkbox" id="pdf-dark"> <span data-i18n="pdfDark">Darken embedded PDFs</span></label>
       <label><input type="checkbox" id="schedule-enabled"> <span data-i18n="onlyHours">Only during these hours</span></label>
       <div class="row schedule">
