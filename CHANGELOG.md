@@ -21,6 +21,7 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- The Wrider Scanner in the popup header now sweeps one way only, left to right, and restarts every 1.6 seconds, like the rest of the Wrider family.
 - Subdomain preferences: settings saved for a domain are inherited by its subdomains, and a subdomain's own settings override them.
 - Includes the 2.4.18 fixes for disabled, scheduled-off and already-dark pages.
 
