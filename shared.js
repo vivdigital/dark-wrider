@@ -24,7 +24,7 @@ const NR_DEFAULTS = {
   allowList: [],
   disallowList: [],
   schedule: { enabled: false, start: "19:00", end: "07:00" },
-  defaults: { enabled: true, mode: "dynamic", brightness: 100, contrast: 100, sepia: 0, grayscale: 0, warmth: 0, saturation: 100, dim: 0, customCss: "" },
+  defaults: { enabled: true, mode: "filter", brightness: 100, contrast: 100, sepia: 0, grayscale: 0, warmth: 0, saturation: 100, dim: 0, customCss: "" },
   sites: {}
 };
 const NR_REPORT_CATEGORIES = ["too-dark", "washed-out", "broken-layout", "images-wrong", "other"];
@@ -177,6 +177,7 @@ function nrNormalizeImported(parsed) {
     return {
       enabled: s.enabled !== false,
       mode: s.mode === "filter" ? "filter" : "dynamic",
+      ...(typeof s.engineChosen === "boolean" ? { engineChosen: s.engineChosen } : {}),
       brightness: num(s.brightness, 50, 150, 100),
       contrast: num(s.contrast, 50, 150, 100),
       sepia: num(s.sepia, 0, 100, 0),
@@ -295,7 +296,16 @@ function nrWithinSchedule(state, now = new Date()) {
 
 function nrAssemble(meta, sites) {
   const m = meta || {};
+  // Before 3.0.0 the default engine was Dynamic. Existing users keep the
+  // engine they had; only fresh storage gets the new Filter default.
+  const existing = !!meta || Object.keys(sites || {}).length > 0;
+  const defaults = { ...NR_DEFAULTS.defaults, ...(m.defaults || {}) };
+  if (existing) {
+    const storedMode = m.defaults && m.defaults.mode;
+    defaults.mode = storedMode === "filter" || storedMode === "dynamic" ? storedMode : "dynamic";
+  }
   return {
+    ...(existing && m.filterDefault !== true ? {} : { filterDefault: true }),
     globalEnabled: m.globalEnabled !== false,
     autoSkipDark: m.autoSkipDark !== false,
     followSystem: m.followSystem === true,
@@ -304,13 +314,14 @@ function nrAssemble(meta, sites) {
     allowList: nrNormalizeHostList(m.allowList),
     disallowList: nrNormalizeHostList(m.disallowList),
     schedule: { ...NR_DEFAULTS.schedule, ...(m.schedule || {}) },
-    defaults: { ...NR_DEFAULTS.defaults, ...(m.defaults || {}) },
+    defaults,
     sites: sites || {}
   };
 }
 
 function nrMetaPayload(state) {
   return {
+    ...(state.filterDefault === true ? { filterDefault: true } : {}),
     globalEnabled: state.globalEnabled,
     autoSkipDark: state.autoSkipDark,
     followSystem: !!state.followSystem,
@@ -452,9 +463,18 @@ async function nrSave(state) {
 }
 
 async function nrPatchMeta(patch) {
-  const stored = await chrome.storage.sync.get(NR_META_KEY);
-  const current = nrAssemble(stored[NR_META_KEY], {});
+  const stored = await chrome.storage.sync.get(null);
+  const existingSites = {};
+  if (!stored[NR_META_KEY]) {
+    for (const key of Object.keys(stored)) {
+      if (key.startsWith(NR_SITE_PREFIX) || key === NR_LEGACY_PREFIX + ":meta" || key.startsWith(NR_LEGACY_PREFIX + ":site:")) {
+        existingSites[key] = stored[key];
+      }
+    }
+  }
+  const current = nrAssemble(stored[NR_META_KEY], existingSites);
   const next = {
+    ...(current.filterDefault === true ? { filterDefault: true } : {}),
     globalEnabled: patch.globalEnabled !== undefined ? patch.globalEnabled : current.globalEnabled,
     autoSkipDark: patch.autoSkipDark !== undefined ? patch.autoSkipDark : current.autoSkipDark,
     followSystem: patch.followSystem !== undefined ? !!patch.followSystem : current.followSystem,
@@ -473,6 +493,8 @@ async function nrPatchMeta(patch) {
 
 async function nrSaveSite(hostname, settings) {
   const key = NR_SITE_PREFIX + hostname;
+  const meta = await chrome.storage.sync.get(NR_META_KEY);
+  if (!meta[NR_META_KEY]) await nrPatchMeta({});
   const stored = await chrome.storage.sync.get(key);
   if (!nrSame(stored[key], settings)) {
     await chrome.storage.sync.set({ [key]: settings });

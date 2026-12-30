@@ -61,7 +61,10 @@ MOCK = r"""
      onChanged: {addListener: f => listeners.push(f)}
    },
    runtime: {
-     sendMessage: async m => { window.__t.messages.push(m); },
+     sendMessage: async m => {
+       window.__t.messages.push(m);
+       if (m && m.type === "dw-fetch-css") return {text: "#reading{--unused:1} #cross:hover{background-color:ivory !important}"};
+     },
      onMessage: {addListener: f => window.__message = f}
    }
  };
@@ -315,7 +318,7 @@ async def main():
         active=await pg.evaluate("""() => ({...window.__state(),styles:[...document.querySelectorAll('style[id^="dark-wrider"]')].map(e=>e.id)})""")
         await pg.locator("#cross").hover()
         await settle(pg,150)
-        hovered=await pg.evaluate("document.getElementById('cross').getAttribute('style')")
+        hovered=await pg.evaluate("getComputedStyle(document.getElementById('cross')).backgroundColor")
         await set_cfg(pg,{"enabled":False,"mode":mode})
         after=await pg.evaluate(SNAP)
         stopped=await pg.evaluate("window.__state()")
@@ -337,7 +340,7 @@ async def main():
       # Leave a cross-origin hover while still active.
       pg,_=await open_page({"meta":{"autoSkipDark":False}},theme="light")
       await pg.locator("#cross").hover()
-      hover_only=await pg.evaluate("document.getElementById('cross').getAttribute('style')")
+      hover_only=await pg.evaluate("getComputedStyle(document.getElementById('cross')).backgroundColor")
       await pg.mouse.move(1090,840)
       await settle(pg)
       out["hover_release"]={"hover":hover_only,"released":await pg.evaluate("document.getElementById('cross').getAttribute('style')")}

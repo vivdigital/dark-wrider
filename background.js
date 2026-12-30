@@ -1,11 +1,51 @@
 // Dark Wrider background: shortcuts, first-run defaults, toolbar icon state.
 importScripts("shared.js");
 
-chrome.runtime.onInstalled.addListener(async () => {
+chrome.runtime.onInstalled.addListener(async (details) => {
   await chrome.action.setBadgeText({ text: "" }).catch(() => {});
   await nrMigrateLegacyStorage().catch(() => {});
-  const stored = await chrome.storage.sync.get(NR_META_KEY);
-  if (!stored[NR_META_KEY]) await nrPatchMeta(nrMetaPayload(NR_DEFAULTS));
+  const stored = await chrome.storage.sync.get(null);
+  if (!stored[NR_META_KEY]) {
+    const existing = await nrLoad();
+    const hadSiteData = Object.keys(existing.sites || {}).length > 0;
+    const upgraded = !!details && details.reason === "update";
+    if (hadSiteData || upgraded) {
+      // Earlier versions defaulted to Dynamic, even if no metadata was saved.
+      await nrPatchMeta(nrMetaPayload({
+        ...NR_DEFAULTS,
+        defaults: { ...NR_DEFAULTS.defaults, mode: "dynamic" }
+      }));
+      // nrPatchMeta marks genuinely empty storage as a new installation.
+      const saved = await chrome.storage.sync.get(NR_META_KEY);
+      const meta = { ...saved[NR_META_KEY] };
+      delete meta.filterDefault;
+      await chrome.storage.sync.set({ [NR_META_KEY]: meta });
+    } else {
+      await nrPatchMeta(nrMetaPayload(NR_DEFAULTS));
+    }
+  }
+});
+
+// Read stylesheets that the page itself cannot expose to its content script.
+// Only the CSS URL of an existing page stylesheet is requested; no page data.
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (!msg || msg.type !== "dw-fetch-css") return;
+  (async () => {
+    try {
+      const url = new URL(msg.url);
+      if (!sender || !sender.tab || (url.protocol !== "https:" && url.protocol !== "http:")) {
+        sendResponse({ text: null });
+        return;
+      }
+      const response = await fetch(url.href, { credentials: "omit", cache: "force-cache" });
+      if (!response.ok) throw new Error("stylesheet unavailable");
+      const text = await response.text();
+      sendResponse({ text: text.length <= 3000000 ? text : null });
+    } catch {
+      sendResponse({ text: null });
+    }
+  })();
+  return true;
 });
 
 async function activeHostname() {

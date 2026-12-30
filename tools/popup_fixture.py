@@ -232,6 +232,37 @@ async def main():
         out["fine_closed"] = await pg.evaluate("!document.getElementById('fine-tune').open")
         await ctx.close()
 
+        engine = lambda page: page.evaluate("document.querySelector('#mode button.active').dataset.mode")
+        fresh = {"darkWrider:meta": {"filterDefault": True, "defaults": {"mode": "filter"}}}
+        out["engines"] = {}
+        cases = {
+            "empty": {},
+            "fresh": fresh,
+            "legacy": {"darkWrider:meta": {"defaults": {"mode": "dynamic"}}},
+            "legacy_missing": {"darkWrider:meta": {"globalEnabled": True}},
+            "legacy_filter": {"darkWrider:meta": {"defaults": {"mode": "filter"}}},
+            "explicit": {**fresh, "darkWrider:site:example.com": {"enabled": True, "mode": "dynamic", "engineChosen": True}},
+            "global_choice": {"darkWrider:meta": {"filterDefault": True, "defaults": {"mode": "dynamic", "engineChosen": True}}}
+        }
+        for name, data in cases.items():
+            ctx, pg = await open_popup(initial=data)
+            before = await engine(pg)
+            await pg.click('[data-look="balanced"]')
+            await pg.wait_for_timeout(200)
+            out["engines"][name] = {"before": before, "balanced": await engine(pg)}
+            if name == "fresh":
+                await pg.click("#fine-tune > summary")
+                await pg.click('[data-mode="dynamic"]')
+                await pg.wait_for_timeout(200)
+                await pg.click('[data-look="balanced"]')
+                await pg.wait_for_timeout(200)
+                out["engines"][name]["chosen"] = await engine(pg)
+                await pg.reload()
+                await pg.wait_for_function("document.getElementById('site-name').textContent !== '—'")
+                await pg.wait_for_timeout(100)
+                out["engines"][name]["reloaded"] = await engine(pg)
+            await ctx.close()
+
         ctx, pg = await open_popup(host="none")
         await pg.click('[data-tab="settings"]')
         out["restricted"] = await pg.evaluate("""() => ({

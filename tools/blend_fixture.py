@@ -21,7 +21,8 @@ except Exception:
 CHROME = shutil.which("google-chrome") or shutil.which("chromium") or shutil.which("chromium-browser")
 
 MOCK = """
-window.__store = {};
+// These fixtures exercise Dynamic mode, as stored by an existing user.
+window.__store = {"darkWrider:meta": {defaults: {mode: "dynamic"}}};
 window.chrome = { storage: { sync: {
   get: async (k) => { const s = window.__store; if (k == null) return {...s}; const l = Array.isArray(k) ? k : [k]; const o = {}; for (const x of l) if (x in s) o[x] = s[x]; return o; },
   set: async () => {}, remove: async () => {} },

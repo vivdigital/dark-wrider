@@ -22,6 +22,8 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Filter is now the default engine for new installations and their new sites. Existing installations retain their stored engine (Dynamic if none was stored), and explicit site choices are preserved. Balanced uses Filter on new installations unless the user chose an engine.
+
 - Simplified the popup: the This site tab shows Quick looks and Brightness by default. Engine, the remaining sliders, Reset this site and Use as default everywhere moved into Fine-tune, which is closed by default and remembers its last state.
 - Moved per-site Custom CSS to the Settings tab and made Report this site a small footer link.
 - The Wrider Scanner in the popup header now sweeps one way only, left to right, and restarts every 1.6 seconds, like the rest of the Wrider family.
@@ -29,6 +31,8 @@ and this project uses [Semantic Versioning](https://semver.org/).
 - Includes the 2.4.18 fixes for disabled, scheduled-off and already-dark pages.
 
 ### Fixed
+
+- Dynamic mode: hovering, focusing or pressing elements no longer makes their shades or those of their ancestors jump. Interactive stylesheet rules, including cross-origin stylesheets, are rewritten with a cached color mapping; rescans keep already mapped colors, and color transitions are disabled to prevent flashes.
 
 - Per-site settings are read again on single-label hosts such as localhost.
 

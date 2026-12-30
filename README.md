@@ -25,16 +25,19 @@ See [CHANGELOG.md](CHANGELOG.md) for release notes.
 
 ## What's new in v3.0.0
 
+- **Filter is the default engine** for new installations and their new sites. Existing installations keep the engine they stored previously (Dynamic, if no engine was stored), and explicit per-site choices are preserved. Switch engines under **Fine-tune**.
+
 - **Auto: follow system.** Settings → "Auto: follow system" makes Dark Wrider theme pages only while your operating system or browser uses a dark color scheme, and switch live when that changes. It is off by default, so existing behavior is unchanged.
 - **Simpler popup.** The This site tab shows four Quick looks and the Brightness slider. The other controls are under **Fine-tune**, which starts closed and remembers whether you last left it open or closed.
   - **Soft:** contrast 85%, warmth 20%, saturation 90%.
-  - **Balanced:** the standard defaults.
+  - **Balanced:** the standard defaults, including Filter on new installations unless you chose an engine.
   - **Deep:** contrast 110%, dim 30%.
   - **True black:** standard slider values with OLED true black on.
 
-  Quick looks are saved per site and keep the site's engine and Custom CSS. The active look is highlighted; changing a slider to values that don't match a look shows **Custom**.
+  Quick looks are saved per site and keep Custom CSS. They keep the site's engine, except that Balanced uses Filter on new installations where no engine was chosen. The active look is highlighted; changing a slider to values that don't match a look shows **Custom**.
 - **Fine-tune.** Engine (Dynamic or Filter), Contrast, Grayscale, Sepia, Warmth (reduces blue light), Saturation and Dim, plus **Reset this site** and **Use as default everywhere**. Warmth, Saturation and Dim default to neutral and are saved per site and in the defaults used everywhere.
 - **OLED true black.** The **True black** quick look uses a pure black base instead of `#121212` on the current site only. The other quick looks turn it off for that site. Settings → "OLED true black" applies the choice to every site, replacing earlier per-site OLED choices.
+- **Stable Dynamic hover and focus colors.** Dynamic mode rewrites hover, focus and active rules in stylesheets, using the same color mapping for the same source color. Moving the pointer does not recolor the element or its ancestors, and color transitions do not flash. Stylesheets hosted on other sites are read from their existing URLs without cookies; no page data is sent.
 - **Dark scrollbars** on pages Dark Wrider darkens, in both engines. Pages that are skipped or disabled are not touched.
 - **Keyboard shortcut.** Alt+Shift+D toggles the current site; Alt+Shift+A toggles Dark Wrider everywhere.
 - **Subdomain settings.** Settings saved for a domain apply to its subdomains, and a subdomain's own settings override them.

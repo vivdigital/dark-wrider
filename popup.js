@@ -283,7 +283,7 @@ function bind() {
     saveSite(true);
   };
   document.querySelectorAll("#mode button").forEach(b =>
-    b.onclick = () => { settings.mode = b.dataset.mode; renderControls(); saveSite(true); });
+    b.onclick = () => { settings.mode = b.dataset.mode; settings.engineChosen = true; renderControls(); saveSite(true); });
   for (const key of SLIDER_KEYS) {
     if (!$(key)) continue;
     $(key).oninput = e => {
@@ -299,6 +299,12 @@ function bind() {
       const look = NR_LOOKS[b.dataset.look];
       if (!look) return;
       for (const key of SLIDER_KEYS) settings[key] = look[key];
+      // Balanced restores the default engine on new installations. Keep an
+      // engine the user chose, or the engine preserved from an earlier version.
+      if (b.dataset.look === "balanced" && state.filterDefault === true &&
+          !settings.engineChosen && !(state.defaults && state.defaults.engineChosen)) {
+        settings.mode = "filter";
+      }
       // Stores an explicit per-site choice so this look also overrides the
       // global OLED option for this site only.
       settings.oled = look.oled;
@@ -330,7 +336,7 @@ function bind() {
   };
   $("apply-all").onclick = async () => {
     if (!hostname) return;
-    state.defaults = { ...settings, enabled: true, customCss: "" };
+    state.defaults = { ...settings, enabled: true, customCss: "", engineChosen: true };
     await nrPatchMeta({ defaults: state.defaults });
   };
   $("global-enabled").onchange = async e => {

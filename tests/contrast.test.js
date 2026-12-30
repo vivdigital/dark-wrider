@@ -148,7 +148,7 @@ describe("contrast fixes (browser)", () => {
 
   it("keeps hovered table rows and list items dark in Dynamic mode", { skip }, () => {
     const o = r.obsidian.dynamic;
-    for (const ch of o.hoverRow) assert.ok(ch >= 28 && ch <= 44, "hover row " + o.hoverRow);
+    assert.deepEqual(o.hoverRow, [18, 18, 18], "white hover row uses the same dark colour as a white resting surface");
     assert.ok(neutral(o.hoverRow), "hover row neutral " + o.hoverRow);
     for (const ch of o.hoverLi) assert.ok(ch <= 60, "hover li " + o.hoverLi);
     assert.ok(o.hoverBadge[1] > o.hoverBadge[0] + 15, "badge kept " + o.hoverBadge);
