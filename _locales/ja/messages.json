@@ -161,8 +161,26 @@
   "statusOn": {
     "message": "ダークモードはオン"
   },
-  "moreAdjustments": {
-    "message": "More adjustments"
+  "quickLooks": {
+    "message": "クイックスタイル"
+  },
+  "lookSoft": {
+    "message": "ソフト"
+  },
+  "lookBalanced": {
+    "message": "標準"
+  },
+  "lookDeep": {
+    "message": "ダーク"
+  },
+  "lookBlack": {
+    "message": "真っ黒"
+  },
+  "lookCustom": {
+    "message": "カスタム"
+  },
+  "fineTune": {
+    "message": "微調整"
   },
   "oled": {
     "message": "OLED true black"

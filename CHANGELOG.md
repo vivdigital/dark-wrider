@@ -10,17 +10,20 @@ and this project uses [Semantic Versioning](https://semver.org/).
 ### Added
 
 - Auto: follow system. When on, pages are themed only while the operating system or browser color scheme is dark, and pages switch live when the system setting changes. Off by default.
-- Warmth, Saturation, and Dim sliders, grouped under a collapsible "More adjustments" section. Defaults are neutral; values are saved per site and in the defaults used everywhere.
+- Quick looks: Soft, Balanced, Deep and True black set the sliders in one tap and are saved per site. Manual changes that don't match a look show Custom. True black enables OLED true black for that site only.
+- Warmth, Saturation, and Dim sliders, grouped under the collapsible "Fine-tune" section. Defaults are neutral; values are saved per site and in the defaults used everywhere.
 - OLED true black option, which uses a pure black base on darkened pages.
 - Dark scrollbars on pages darkened in Filter mode, matching the dark scrollbars Dynamic mode already drew. Skipped and disabled pages are untouched.
 - Always allow and Never theme domain lists in Settings. A domain covers its subdomains, and the most specific entry wins. The Alt+Shift+D site shortcut now overrides a list entry the same way the popup toggle does.
 - Native-dark registry: a small built-in list of always-dark sites, checked before the already-dark sampler.
-- Report this site in the popup: pick a problem and add an optional note, then Send opens a prefilled GitHub issue. The report contains only the domain, the problem category and the note.
+- Report this site in the popup footer: pick a problem and add an optional note, then Send opens a prefilled GitHub issue. The report contains only the domain, the problem category and the note.
 - Embedded PDFs are darkened in Dynamic mode (toggle in Settings). Chrome's built-in PDF viewer cannot be themed by extensions, so a bare PDF tab is unchanged; the popup says so on PDF tabs. The PDF stylesheet is added only on pages that contain a PDF and is removed when Dark Wrider turns off.
 - Popup and listing strings in Spanish, Portuguese (Brazil), German, French, and Japanese, in addition to English.
 
 ### Changed
 
+- Simplified the popup: the This site tab shows Quick looks and Brightness by default. Engine, the remaining sliders, Reset this site and Use as default everywhere moved into Fine-tune, which is closed by default and remembers its last state.
+- Moved per-site Custom CSS to the Settings tab and made Report this site a small footer link.
 - The Wrider Scanner in the popup header now sweeps one way only, left to right, and restarts every 1.6 seconds, like the rest of the Wrider family.
 - Subdomain preferences: settings saved for a domain are inherited by its subdomains, and a subdomain's own settings override them.
 - Includes the 2.4.18 fixes for disabled, scheduled-off and already-dark pages.

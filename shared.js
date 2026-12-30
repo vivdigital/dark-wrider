@@ -184,6 +184,7 @@ function nrNormalizeImported(parsed) {
       warmth: num(s.warmth, 0, 100, 0),
       saturation: num(s.saturation, 0, 200, 100),
       dim: num(s.dim, 0, 100, 0),
+      ...(typeof s.oled === "boolean" ? { oled: s.oled } : {}),
       customCss: typeof s.customCss === "string" ? s.customCss : ""
     };
   };
@@ -331,6 +332,24 @@ function nrSame(a, b) {
 const NR_SLIDER_DEFAULTS = { brightness: 100, contrast: 100, sepia: 0, grayscale: 0, warmth: 0, saturation: 100, dim: 0 };
 function nrSliderValue(s, key) {
   return s && s[key] != null && Number.isFinite(Number(s[key])) ? Number(s[key]) : NR_SLIDER_DEFAULTS[key];
+}
+// Quick looks: one tap sets every slider. Saved per site.
+const NR_LOOKS = {
+  soft: { brightness: 100, contrast: 85, sepia: 0, grayscale: 0, warmth: 20, saturation: 90, dim: 0, oled: false },
+  balanced: { brightness: 100, contrast: 100, sepia: 0, grayscale: 0, warmth: 0, saturation: 100, dim: 0, oled: false },
+  deep: { brightness: 100, contrast: 110, sepia: 0, grayscale: 0, warmth: 0, saturation: 100, dim: 30, oled: false },
+  black: { brightness: 100, contrast: 100, sepia: 0, grayscale: 0, warmth: 0, saturation: 100, dim: 0, oled: true }
+};
+function nrOledFor(state, s) {
+  if (s && typeof s.oled === "boolean") return s.oled;
+  return !!(state && state.oled);
+}
+function nrLookFor(state, s) {
+  const oled = nrOledFor(state, s);
+  for (const [name, look] of Object.entries(NR_LOOKS)) {
+    if (look.oled === oled && Object.keys(NR_SLIDER_DEFAULTS).every(k => nrSliderValue(s, k) === look[k])) return name;
+  }
+  return "custom";
 }
 function nrSlidersNeutral(s) {
   return Object.keys(NR_SLIDER_DEFAULTS).every(k => nrSliderValue(s, k) === NR_SLIDER_DEFAULTS[k]);
@@ -529,7 +548,7 @@ if (typeof module !== "undefined" && module.exports) {
     nrListsAfterToggle, nrIsPdfUrl, nrSystemAllows, nrExplicitOn,
     nrCuratedNativeDark, nrUtf8Bytes, nrNormalizeImported,
     nrSettingsFor, nrWithinSchedule, nrAssemble, nrMetaPayload,
-    nrSame, nrSliderValue, nrSlidersNeutral, nrSliderFilterValue, nrMigrateLegacyStorage,
+    nrSame, NR_LOOKS, nrOledFor, nrLookFor, nrSliderValue, nrSlidersNeutral, nrSliderFilterValue, nrMigrateLegacyStorage,
     nrLoad, nrLoadForHost,
     nrSave, nrPatchMeta, nrSaveSite, nrRemoveSite, nrReplaceAll, nrIsOurKey,
     nrPopupStatus, nrBuildReport

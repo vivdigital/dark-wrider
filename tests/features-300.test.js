@@ -48,7 +48,7 @@ describe("3.0.0 shared rules", () => {
   });
   it("popup groups the new sliders and offers OLED and follow-system", () => {
     const html = read("popup.html");
-    const more = html.slice(html.indexOf('id="more-adjustments"'), html.indexOf("</details>", html.indexOf('id="more-adjustments"')));
+    const more = html.slice(html.indexOf('id="fine-tune"'), html.indexOf("</details>", html.indexOf('id="fine-tune"')));
     for (const id of ["warmth", "saturation", "dim"]) assert.ok(more.includes('id="' + id + '"'), id);
     assert.ok(html.includes('id="oled"'));
     assert.ok(html.includes("Auto: follow system"));
@@ -100,6 +100,20 @@ describe("3.0.0 features (browser)", { skip }, () => {
     assert.equal(r.oled_dynamic.bodyBg, "rgb(0, 0, 0)");
     assert.equal(r.oled_off_dynamic.bodyBg, "rgb(18, 18, 18)");
     assert.equal(r.plain_dynamic.bodyBg, "rgb(18, 18, 18)");
+  });
+  it("per-site true black overrides the global OLED option and switches live", () => {
+    assert.equal(r.site_oled_dynamic.bodyBg, "rgb(0, 0, 0)");
+    assert.equal(r.site_oled_off_dynamic.bodyBg, "rgb(18, 18, 18)");
+    for (const key of ["site_oled_dynamic", "site_oled_filter", "site_oled_off_dynamic", "site_oled_off_filter"]) {
+      assert.deepEqual(r[key].errors, []);
+      assert.equal(r[key].state.active, true);
+    }
+    // Filter mode uses the same rendering for global and per-site OLED.
+    assert.equal(r.site_oled_filter.sheet, r.oled_filter.sheet);
+    assert.equal(r.site_oled_off_filter.sheet, r.plain_filter.sheet);
+    assert.equal(r.site_oled_off_filter.bodyBg, r.plain_filter.bodyBg);
+    assert.equal(r.site_oled_off_filter.htmlFilter, r.plain_filter.htmlFilter);
+    assert.equal(r.site_oled_off_filter.scrollbar, r.plain_filter.scrollbar);
   });
   it("darkens scrollbars only on darkened pages", () => {
     assert.equal(r.plain_dynamic.scrollbar, "rgb(62, 62, 64) rgb(24, 24, 25)");

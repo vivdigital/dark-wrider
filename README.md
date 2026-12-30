@@ -26,14 +26,22 @@ See [CHANGELOG.md](CHANGELOG.md) for release notes.
 ## What's new in v3.0.0
 
 - **Auto: follow system.** Settings → "Auto: follow system" makes Dark Wrider theme pages only while your operating system or browser uses a dark color scheme, and switch live when that changes. It is off by default, so existing behavior is unchanged.
-- **More adjustments.** Warmth (reduces blue light), Saturation and Dim sliders, grouped under a collapsible "More adjustments" section. All default to neutral and are saved per site and in the defaults used everywhere.
-- **OLED true black.** Settings → "OLED true black" uses a pure black base instead of `#121212` on darkened pages.
+- **Simpler popup.** The This site tab shows four Quick looks and the Brightness slider. The other controls are under **Fine-tune**, which starts closed and remembers whether you last left it open or closed.
+  - **Soft:** contrast 85%, warmth 20%, saturation 90%.
+  - **Balanced:** the standard defaults.
+  - **Deep:** contrast 110%, dim 30%.
+  - **True black:** standard slider values with OLED true black on.
+
+  Quick looks are saved per site and keep the site's engine and Custom CSS. The active look is highlighted; changing a slider to values that don't match a look shows **Custom**.
+- **Fine-tune.** Engine (Dynamic or Filter), Contrast, Grayscale, Sepia, Warmth (reduces blue light), Saturation and Dim, plus **Reset this site** and **Use as default everywhere**. Warmth, Saturation and Dim default to neutral and are saved per site and in the defaults used everywhere.
+- **OLED true black.** The **True black** quick look uses a pure black base instead of `#121212` on the current site only. The other quick looks turn it off for that site. Settings → "OLED true black" applies the choice to every site, replacing earlier per-site OLED choices.
 - **Dark scrollbars** on pages Dark Wrider darkens, in both engines. Pages that are skipped or disabled are not touched.
 - **Keyboard shortcut.** Alt+Shift+D toggles the current site; Alt+Shift+A toggles Dark Wrider everywhere.
 - **Subdomain settings.** Settings saved for a domain apply to its subdomains, and a subdomain's own settings override them.
 - **Always allow / Never theme lists** in Settings. A domain covers its subdomains, and the most specific entry wins. Toggling a site in the popup or with the shortcut overrides a list entry for that site.
 - **Native-dark registry.** A small built-in list of sites that are always dark is checked before the already-dark sampler.
-- **Report this site.** The popup opens a prefilled GitHub issue containing only the site's domain, the problem category and your note. Nothing is sent until you submit the issue yourself.
+- **Custom CSS.** Settings → "Custom CSS for this site" applies CSS to the current site only.
+- **Report this site.** The small link at the bottom of the popup opens a prefilled GitHub issue containing only the site's domain, the problem category and your note. Nothing is sent until you submit the issue yourself.
 - **Embedded PDFs** in Dynamic mode are darkened (Settings → "Darken embedded PDFs"). Chrome's built-in PDF viewer cannot be themed by extensions, so a bare PDF tab stays as it is.
 - **Languages.** Popup strings in English, Spanish, Portuguese (Brazil), German, French and Japanese, following the browser language.
 - Includes the 2.4.18 fixes: disabled, scheduled-off and already-dark sites are left untouched, turning Dark Wrider off restores the original styles exactly, and pages that switch to their own dark theme are rechecked.
@@ -121,7 +129,7 @@ Dark Wrider decides in this order:
   handles light gradients, borders, SVG icons, placeholders, and open
   shadow DOM (web components).
 - **Schedule.** Optional active hours (e.g. 19:00–07:00); flips by itself.
-- **Custom CSS per site** in the popup (advanced).
+- **Custom CSS per site** in the popup's Settings tab (advanced).
 - **Export/import settings** as JSON.
 - **Toolbar icon** is bright when the current site is themed and dimmed when it is off (no text badge).
 - **Alt+Shift+A** toggles everywhere; Alt+Shift+D toggles the current site.

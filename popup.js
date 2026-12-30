@@ -40,6 +40,31 @@ function applyI18n() {
   });
 }
 
+const FINE_TUNE_KEY = "darkWrider:fineTuneOpen";
+function bindFineTune() {
+  const box = $("fine-tune");
+  if (!box || !box.addEventListener || !chrome.storage || !chrome.storage.local) return;
+  const local = chrome.storage.local;
+  let touched = false;
+  const summary = box.querySelector ? box.querySelector("summary") : null;
+  if (summary) {
+    summary.addEventListener("click", () => { touched = true; });
+    summary.addEventListener("keydown", e => {
+      if (e.key === "Enter" || e.key === " ") touched = true;
+    });
+  }
+  box.addEventListener("toggle", () => {
+    if (!touched || !local.set) return;
+    try { Promise.resolve(local.set({ [FINE_TUNE_KEY]: !!box.open })).catch(() => {}); } catch {}
+  });
+  Promise.resolve()
+    .then(() => local.get(FINE_TUNE_KEY))
+    .then(data => {
+      if (!touched && data && data[FINE_TUNE_KEY] === true) box.open = true;
+    })
+    .catch(() => {});
+}
+
 async function init() {
   applyI18n();
   state = await nrLoad();
@@ -120,6 +145,7 @@ function refreshUI() {
   if ($("follow-system")) $("follow-system").checked = !!state.followSystem;
   if ($("pdf-dark")) $("pdf-dark").checked = state.pdfDark !== false;
   if ($("oled")) $("oled").checked = !!state.oled;
+  if ($("custom-css-site")) { $("custom-css-site").textContent = hostname; $("custom-css-site").hidden = !hostname; }
   if ($("allow-list") && document.activeElement !== $("allow-list"))
     $("allow-list").value = (state.allowList || []).join("\n");
   if ($("disallow-list") && document.activeElement !== $("disallow-list"))
@@ -148,8 +174,26 @@ function refreshUI() {
 }
 
 function showNote(text) {
-  $("site-note").textContent = text;
-  $("site-note").hidden = false;
+  const inSettings = !!($("tab-settings") && $("tab-settings").hidden === false);
+  const inSites = !!($("tab-sites") && $("tab-sites").hidden === false);
+  let target = "site-note";
+  if (inSettings && $("settings-note")) target = "settings-note";
+  if (inSites && $("footer-note")) target = "footer-note";
+  for (const id of ["settings-note", "footer-note"]) if ($(id)) $(id).hidden = true;
+  if (target !== "site-note") $("site-note").hidden = true;
+  $(target).textContent = text;
+  $(target).hidden = false;
+}
+
+function renderLooks() {
+  if (!document.querySelectorAll) return;
+  const look = nrLookFor(state, settings);
+  document.querySelectorAll("#looks button").forEach(b => {
+    const on = b.dataset.look === look;
+    b.classList.toggle("active", on);
+    if (b.setAttribute) b.setAttribute("aria-pressed", String(on));
+  });
+  if ($("looks-custom")) $("looks-custom").hidden = look !== "custom";
 }
 
 function renderControls() {
@@ -160,9 +204,13 @@ function renderControls() {
     $(key).value = nrSliderValue(settings, key);
     if ($(key + "-out")) $(key + "-out").textContent = nrSliderValue(settings, key) + "%";
   }
+  renderLooks();
   const controlsDisabled = !hostname || !settings.enabled || !state.globalEnabled;
   $("controls").classList.toggle("disabled", controlsDisabled);
   document.querySelectorAll("#controls button, #controls input, #controls textarea").forEach(el => {
+    el.disabled = !hostname;
+  });
+  document.querySelectorAll("#settings-custom-css button, #settings-custom-css textarea, #report-box button, #report-box select, #report-box textarea").forEach(el => {
     el.disabled = !hostname;
   });
 }
@@ -241,9 +289,24 @@ function bind() {
     $(key).oninput = e => {
       settings[key] = Number(e.target.value);
       $(key + "-out").textContent = settings[key] + "%";
+      renderLooks();
       saveSite(false); // debounced; content script just swaps sheet text
     };
   }
+  document.querySelectorAll("#looks button").forEach(b => {
+    b.onclick = () => {
+      if (!hostname) return;
+      const look = NR_LOOKS[b.dataset.look];
+      if (!look) return;
+      for (const key of SLIDER_KEYS) settings[key] = look[key];
+      // Stores an explicit per-site choice so this look also overrides the
+      // global OLED option for this site only.
+      settings.oled = look.oled;
+      renderControls();
+      saveSite(true);
+    };
+  });
+  bindFineTune();
   $("custom-css").oninput = () => { cssDirty = true; };
   $("save-css").onclick = () => {
     if (!hostname) return;
@@ -290,8 +353,35 @@ function bind() {
     refreshUI();
   };
   if ($("oled")) $("oled").onchange = async e => {
-    state.oled = e.target.checked;
-    await nrPatchMeta({ oled: state.oled });
+    // A change to the global OLED option applies to every site, clearing
+    // per-site OLED choices previously made with the quick looks.
+    const on = e.target.checked;
+    try {
+      if (saveTimer && hostname) {
+        cancelPendingSave();
+        await nrSaveSite(hostname, { ...settings });
+      }
+      const current = await nrLoad();
+      const items = {};
+      for (const [host, site] of Object.entries(current.sites || {})) {
+        if (site && typeof site.oled === "boolean") {
+          const next = { ...site };
+          delete next.oled;
+          items[NR_SITE_PREFIX + host] = next;
+        }
+      }
+      if (Object.keys(items).length) await chrome.storage.sync.set(items);
+      const patch = { oled: on };
+      if (current.defaults && "oled" in current.defaults) {
+        // null follows the global option; nrPatchMeta merges defaults.
+        patch.defaults = { ...current.defaults, oled: null };
+      }
+      await nrPatchMeta(patch);
+    } catch {
+      showNote("Couldn't save — Chrome sync rejected it (custom CSS too large?).");
+    }
+    state = await nrLoad();
+    settings = nrSettingsFor(state, hostname);
     await refreshRuntime();
     refreshUI();
   };

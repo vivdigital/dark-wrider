@@ -161,8 +161,26 @@
   "statusOn": {
     "message": "Dark mode is on"
   },
-  "moreAdjustments": {
-    "message": "More adjustments"
+  "quickLooks": {
+    "message": "Quick looks"
+  },
+  "lookSoft": {
+    "message": "Soft"
+  },
+  "lookBalanced": {
+    "message": "Balanced"
+  },
+  "lookDeep": {
+    "message": "Deep"
+  },
+  "lookBlack": {
+    "message": "True black"
+  },
+  "lookCustom": {
+    "message": "Custom"
+  },
+  "fineTune": {
+    "message": "Fine-tune"
   },
   "oled": {
     "message": "OLED true black"

@@ -945,7 +945,7 @@
     return nrCuratedNativeDark(HOST);
   }
 
-  function oledOn() { return !!(lastState && lastState.oled); }
+  function oledOn() { return !!(lastState && nrOledFor(lastState, nrSettingsFor(lastState, HOST))); }
 
   function pageIsAlreadyDark() {
     if (!document.body) return false;
@@ -1036,7 +1036,7 @@
       (curatedNativeDark() || pageIsAlreadyDark());
     skippedDark = !!skipDark;
     const active = permitted && !skipDark;
-    const key = active ? s.mode + "|" + (s.customCss || "") + (state.oled ? "|oled" : "") : "off";
+    const key = active ? s.mode + "|" + (s.customCss || "") + (nrOledFor(state, s) ? "|oled" : "") : "off";
     isActive = !!active;
 
     if (key === currentKey) {

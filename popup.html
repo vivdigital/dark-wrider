@@ -28,27 +28,37 @@
   <div class="tab-page" id="tab-site">
     <p id="site-note" class="note" hidden></p>
     <section id="controls">
-      <div class="row">
-        <span data-i18n="engine">Engine</span>
-        <div class="segmented" id="mode">
-          <button data-mode="dynamic" data-i18n="engineDynamic">Dynamic</button>
-          <button data-mode="filter" data-i18n="engineFilter">Filter</button>
-        </div>
+      <div class="looks-head">
+        <span id="looks-label" data-i18n="quickLooks">Quick looks</span>
+        <span id="looks-custom" class="hint" data-i18n="lookCustom" hidden>Custom</span>
+      </div>
+      <div class="segmented looks" id="looks" role="group" aria-labelledby="looks-label">
+        <button type="button" data-look="soft" aria-pressed="false" data-i18n="lookSoft">Soft</button>
+        <button type="button" data-look="balanced" aria-pressed="false" data-i18n="lookBalanced">Balanced</button>
+        <button type="button" data-look="deep" aria-pressed="false" data-i18n="lookDeep">Deep</button>
+        <button type="button" data-look="black" aria-pressed="false" data-i18n="lookBlack">True black</button>
       </div>
       <label class="slider"><span data-i18n="brightness">Brightness</span> <output id="brightness-out"></output>
         <input type="range" id="brightness" min="50" max="150" step="1">
       </label>
-      <label class="slider"><span data-i18n="contrast">Contrast</span> <output id="contrast-out"></output>
-        <input type="range" id="contrast" min="50" max="150" step="1">
-      </label>
-      <label class="slider"><span data-i18n="grayscale">Grayscale</span> <output id="grayscale-out"></output>
-        <input type="range" id="grayscale" min="0" max="100" step="1">
-      </label>
-      <label class="slider"><span data-i18n="sepia">Sepia</span> <output id="sepia-out"></output>
-        <input type="range" id="sepia" min="0" max="100" step="1">
-      </label>
-      <details id="more-adjustments">
-        <summary data-i18n="moreAdjustments">More adjustments</summary>
+      <details id="fine-tune">
+        <summary data-i18n="fineTune">Fine-tune</summary>
+        <div class="row">
+          <span data-i18n="engine">Engine</span>
+          <div class="segmented" id="mode">
+            <button data-mode="dynamic" data-i18n="engineDynamic">Dynamic</button>
+            <button data-mode="filter" data-i18n="engineFilter">Filter</button>
+          </div>
+        </div>
+        <label class="slider"><span data-i18n="contrast">Contrast</span> <output id="contrast-out"></output>
+          <input type="range" id="contrast" min="50" max="150" step="1">
+        </label>
+        <label class="slider"><span data-i18n="grayscale">Grayscale</span> <output id="grayscale-out"></output>
+          <input type="range" id="grayscale" min="0" max="100" step="1">
+        </label>
+        <label class="slider"><span data-i18n="sepia">Sepia</span> <output id="sepia-out"></output>
+          <input type="range" id="sepia" min="0" max="100" step="1">
+        </label>
         <label class="slider"><span data-i18n="warmth">Warmth</span> <output id="warmth-out"></output>
           <input type="range" id="warmth" min="0" max="100" step="1">
         </label>
@@ -58,31 +68,10 @@
         <label class="slider"><span data-i18n="dim">Dim</span> <output id="dim-out"></output>
           <input type="range" id="dim" min="0" max="100" step="1">
         </label>
-      </details>
-      <div class="row buttons">
-        <button id="reset-site" data-i18n="resetSite">Reset this site</button>
-        <button id="apply-all" data-i18n="useAsDefault">Use as default everywhere</button>
-      </div>
-      <details>
-        <summary data-i18n="customCss">Custom CSS for this site</summary>
-        <textarea id="custom-css" rows="4" spellcheck="false"
-          placeholder="/* e.g. .banner { display: none !important; } */"></textarea>
-        <div class="row buttons"><button id="save-css" data-i18n="applyCss">Apply CSS</button></div>
-      </details>
-      <details id="report-box">
-        <summary data-i18n="reportSite">Report this site</summary>
-        <label class="slider"><span data-i18n="reportProblem">Problem</span>
-          <select id="report-category">
-            <option value="too-dark" data-i18n="reportTooDark">Too dark</option>
-            <option value="washed-out" data-i18n="reportWashedOut">Washed out</option>
-            <option value="broken-layout" data-i18n="reportBrokenLayout">Broken layout</option>
-            <option value="images-wrong" data-i18n="reportImagesWrong">Images wrong</option>
-            <option value="other" data-i18n="reportOther">Other</option>
-          </select>
-        </label>
-        <textarea id="report-note" rows="2" maxlength="1000" data-i18n-placeholder="reportNote" placeholder="Optional note"></textarea>
-        <p class="hint" data-i18n="reportHint">Nothing is sent until you press Send. Send opens a prefilled GitHub issue you can review first.</p>
-        <div class="row buttons"><button id="report-send" data-i18n="reportSend">Send report</button></div>
+        <div class="row buttons">
+          <button id="reset-site" data-i18n="resetSite">Reset this site</button>
+          <button id="apply-all" data-i18n="useAsDefault">Use as default everywhere</button>
+        </div>
       </details>
     </section>
   </div>
@@ -94,6 +83,14 @@
   </div>
 
   <div class="tab-page" id="tab-settings" hidden>
+    <section class="settings-custom" id="settings-custom-css">
+      <h2 id="custom-css-label" data-i18n="customCss">Custom CSS for this site</h2>
+      <p class="hint" id="custom-css-site"></p>
+      <textarea id="custom-css" rows="4" spellcheck="false" aria-labelledby="custom-css-label" aria-describedby="custom-css-site"
+        placeholder="/* e.g. .banner { display: none !important; } */"></textarea>
+      <div class="row buttons"><button id="save-css" data-i18n="applyCss">Apply CSS</button></div>
+      <p id="settings-note" class="note" hidden></p>
+    </section>
     <section class="global">
       <label><input type="checkbox" id="global-enabled"> <span data-i18n="globalOn">Dark Wrider on everywhere</span></label>
       <label><input type="checkbox" id="auto-skip"> <span data-i18n="autoSkip">Leave already-dark sites alone</span></label>
@@ -122,6 +119,25 @@
       <div class="row buttons"><button id="save-lists" data-i18n="saveLists">Save lists</button></div>
     </section>
   </div>
+
+  <footer class="popup-footer">
+    <p id="footer-note" class="note" hidden></p>
+    <details id="report-box">
+      <summary data-i18n="reportSite">Report this site</summary>
+      <label class="slider"><span data-i18n="reportProblem">Problem</span>
+        <select id="report-category">
+          <option value="too-dark" data-i18n="reportTooDark">Too dark</option>
+          <option value="washed-out" data-i18n="reportWashedOut">Washed out</option>
+          <option value="broken-layout" data-i18n="reportBrokenLayout">Broken layout</option>
+          <option value="images-wrong" data-i18n="reportImagesWrong">Images wrong</option>
+          <option value="other" data-i18n="reportOther">Other</option>
+        </select>
+      </label>
+      <textarea id="report-note" rows="2" maxlength="1000" data-i18n-placeholder="reportNote" placeholder="Optional note"></textarea>
+      <p class="hint" data-i18n="reportHint">Nothing is sent until you press Send. Send opens a prefilled GitHub issue you can review first.</p>
+      <div class="row buttons"><button id="report-send" data-i18n="reportSend">Send report</button></div>
+    </details>
+  </footer>
 
   <script src="shared.js"></script>
   <script src="review-prompt.js"></script>

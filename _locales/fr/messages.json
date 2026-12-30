@@ -161,8 +161,26 @@
   "statusOn": {
     "message": "Le mode sombre est activé"
   },
-  "moreAdjustments": {
-    "message": "More adjustments"
+  "quickLooks": {
+    "message": "Styles rapides"
+  },
+  "lookSoft": {
+    "message": "Doux"
+  },
+  "lookBalanced": {
+    "message": "Équilibré"
+  },
+  "lookDeep": {
+    "message": "Profond"
+  },
+  "lookBlack": {
+    "message": "Noir pur"
+  },
+  "lookCustom": {
+    "message": "Personnalisé"
+  },
+  "fineTune": {
+    "message": "Réglages fins"
   },
   "oled": {
     "message": "OLED true black"

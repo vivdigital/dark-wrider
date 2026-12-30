@@ -73,6 +73,7 @@ INFO = """() => ({
   styles: [...document.querySelectorAll('[id^="dark-wrider"]')].map(e => e.id).sort(),
   htmlBg: getComputedStyle(document.documentElement).backgroundColor,
   bodyBg: getComputedStyle(document.body).backgroundColor,
+  sheet: [...document.querySelectorAll('style[id^="dark-wrider"]')].map(e => e.textContent).join(" "),
   cardBg: getComputedStyle(document.getElementById('card')).backgroundColor,
   htmlFilter: getComputedStyle(document.documentElement).filter,
   scrollbar: getComputedStyle(document.documentElement).scrollbarColor,
@@ -158,6 +159,17 @@ async def main():
             await pg.close()
             pg = await open_page(cfg={"site": {"enabled": True, "mode": mode}})
             out["plain_" + mode] = await info(pg); await pg.close()
+
+        # per-site quick look OLED choices override the global option
+        for mode in ("dynamic", "filter"):
+            pg = await open_page(cfg={"site": {"enabled": True, "mode": mode, "oled": True}})
+            out["site_oled_" + mode] = await info(pg)
+            await pg.close()
+            pg = await open_page(cfg={"site": {"enabled": True, "mode": mode, "oled": True}})
+            await pg.evaluate("m => window.__set({'example.com': {enabled: true, mode: m, oled: false}}, {oled: true})", mode)
+            await pg.wait_for_timeout(500)
+            out["site_oled_off_" + mode] = await info(pg)
+            await pg.close()
 
         # scrollbars on skipped / disabled
         pg = await open_page(cfg={"site": {"enabled": False}})

@@ -161,8 +161,26 @@
   "statusOn": {
     "message": "Dunkelmodus ist an"
   },
-  "moreAdjustments": {
-    "message": "More adjustments"
+  "quickLooks": {
+    "message": "Schnellauswahl"
+  },
+  "lookSoft": {
+    "message": "Sanft"
+  },
+  "lookBalanced": {
+    "message": "Ausgewogen"
+  },
+  "lookDeep": {
+    "message": "Tief"
+  },
+  "lookBlack": {
+    "message": "Tiefschwarz"
+  },
+  "lookCustom": {
+    "message": "Individuell"
+  },
+  "fineTune": {
+    "message": "Feinabstimmung"
   },
   "oled": {
     "message": "OLED true black"
