@@ -1,4 +1,4 @@
-// Dark Wrider content script v2.4.11 — performance-first.
+// Dark Wrider content script v2.4.18 — performance-first.
 // Fixes for Gmail-class heavy apps:
 //  - Slider changes update ONLY the stylesheet text, never a rescan.
 //  - Scanning is chunked across idle frames (no long blocking task).
@@ -246,18 +246,21 @@
     }
     hoverOverrides = out.join("\n      ");
   }
+  function dynamicActive() {
+    return isActive && !!currentKey && currentKey.startsWith("dynamic|");
+  }
   function refreshHoverOverrides() {
-    if (!currentKey || !currentKey.startsWith("dynamic|")) return;
+    if (!dynamicActive()) return;
     const before = hoverOverrides;
     buildHoverOverrides();
     if (before === hoverOverrides || !lastState) return;
-    const el = document.getElementById(STYLE_ID);
+    const el = injectedStyles.find(n => n.id === STYLE_ID);
     if (el) el.textContent = baseSheet(nrSettingsFor(lastState, HOST));
   }
   // Late-loaded stylesheets (SPAs) can add :hover rules after start.
   let hoverRefreshTimer = null;
   function scheduleHoverRefresh() {
-    if (hoverRefreshTimer) return;
+    if (!dynamicActive() || hoverRefreshTimer) return;
     hoverRefreshTimer = setTimeout(() => { hoverRefreshTimer = null; refreshHoverOverrides(); }, 500);
   }
 
@@ -277,23 +280,27 @@
     return chain;
   }
   function onHoverOver(e) {
-    if (!currentKey || !currentKey.startsWith("dynamic|")) return;
+    if (!dynamicActive()) return;
     for (const el of hoverChain(e.target)) {
       if (hoverFixed.has(el)) continue;
       const c = parseRGB(getComputedStyle(el).backgroundColor);
       if (!lightOpaque(c)) continue;
+      beginStyleWrite(el);
       hoverFixed.set(el, { value: el.style.getPropertyValue("background-color"), priority: el.style.getPropertyPriority("background-color") });
       el.style.setProperty("background-color", HOVER_BG, "important");
-      ownStyles.set(el, el.getAttribute("style"));
+      endStyleWrite(el);
     }
   }
   function releaseHover(el) {
     const o = hoverFixed.get(el);
     if (!o) return;
     hoverFixed.delete(el);
+    beginStyleWrite(el);
     if (o.value) el.style.setProperty("background-color", o.value, o.priority);
     else el.style.removeProperty("background-color");
-    ownStyles.set(el, el.getAttribute("style"));
+    endStyleWrite(el);
+    // A hover-only element has no other overrides.
+    if (!originals.has(el)) restoreStyle(el);
     // Let the resting scan re-evaluate this element.
     scanned.delete(el);
     enqueue([el]);
@@ -314,7 +321,8 @@
     document.addEventListener("mouseout", onHoverOut, true);
   }
   function stopHoverWatch() {
-    for (const el of [...hoverFixed.keys()]) releaseHover(el);
+    // Hover overrides are restored with all other inline styles.
+    hoverFixed.clear();
     if (!hoverListening) return;
     hoverListening = false;
     document.removeEventListener("mouseover", onHoverOver, true);
@@ -344,11 +352,14 @@
     all();
     if (chromeObserver) return;
     let pending = false;
-    chromeObserver = new MutationObserver(() => {
+    const own = new MutationObserver(mutations => {
+      if (chromeObserver !== own || !isActive) return;
+      noteDarkThemeMutations(mutations);
       if (pending) return;
       pending = true;
-      scheduleIdle(() => { pending = false; if (chromeObserver) all(); });
+      scheduleIdle(() => { pending = false; if (chromeObserver === own && isActive) all(); });
     });
+    chromeObserver = own;
     chromeObserver.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style"] });
   }
   function clearChromeNeutralize() {
@@ -356,14 +367,7 @@
     for (const ref of chromeFixed) {
       const el = ref.deref();
       if (!el) continue;
-      const o = originals.get(el) || {};
-      const orig = o["background-color"];
-      if (orig) {
-        if (orig.value) el.style.setProperty("background-color", orig.value, orig.priority);
-        else el.style.removeProperty("background-color");
-      }
-      originals.delete(el);
-      ownStyles.delete(el);
+      restoreStyle(el);
       el.removeAttribute("data-dw-chrome");
     }
     chromeFixed.length = 0;
@@ -392,14 +396,97 @@
     (window.requestIdleCallback || (cb => requestAnimationFrame(() => cb())))(fn, { timeout: 200 });
   }
 
+  // Saving the whole attribute preserves shorthand declarations and
+  // distinguishes an absent style attribute from an empty one.
+  const styleSnapshots = new WeakMap();
+  let styleRefs = [];
+
+  function restoreAttribute(el, name, value) {
+    if (value === null) {
+      if (el.hasAttribute(name)) el.removeAttribute(name);
+    } else if (el.getAttribute(name) !== value) {
+      el.setAttribute(name, value);
+    }
+  }
+
+  function styleElement(attr) {
+    const d = document.createElement("span");
+    if (attr !== null) d.setAttribute("style", attr);
+    return d;
+  }
+
+  function declarations(d) {
+    const m = new Map();
+    for (let i = 0; i < d.style.length; i++) {
+      const prop = d.style[i];
+      m.set(prop, { value: d.style.getPropertyValue(prop), priority: d.style.getPropertyPriority(prop) });
+    }
+    return m;
+  }
+
+  // Preserve edits the site itself made while the page was themed.
+  function syncSiteStyle(el) {
+    const snap = styleSnapshots.get(el);
+    if (!snap) return;
+    const now = el.getAttribute("style");
+    if (now === snap.last) return;
+    const before = declarations(styleElement(snap.last));
+    const after = declarations(styleElement(now));
+    const base = styleElement(snap.original);
+    let changed = false;
+    for (const prop of new Set([...before.keys(), ...after.keys()])) {
+      const a = before.get(prop), b = after.get(prop);
+      if (a && b && a.value === b.value && a.priority === b.priority) continue;
+      changed = true;
+      if (b) base.style.setProperty(prop, b.value, b.priority);
+      else base.style.removeProperty(prop);
+    }
+    if (changed) {
+      snap.original = base.getAttribute("style");
+      if (!base.style.length && (now === null || snap.wasAbsent)) snap.original = null;
+    }
+    snap.last = now;
+  }
+
+  function beginStyleWrite(el) {
+    if (styleSnapshots.has(el)) {
+      syncSiteStyle(el);
+      return;
+    }
+    const attr = el.getAttribute("style");
+    styleSnapshots.set(el, { original: attr, last: attr, wasAbsent: attr === null });
+    styleRefs.push(new WeakRef(el));
+  }
+
+  function endStyleWrite(el) {
+    const attr = el.getAttribute("style");
+    const snap = styleSnapshots.get(el);
+    if (snap) snap.last = attr;
+    ownStyles.set(el, el.getAttribute("style"));
+  }
+
+  function restoreStyle(el) {
+    const snap = styleSnapshots.get(el);
+    if (snap) {
+      syncSiteStyle(el);
+      restoreAttribute(el, "style", snap.original);
+      styleSnapshots.delete(el);
+    }
+    originals.delete(el);
+    ownStyles.delete(el);
+  }
+
   function setProp(el, prop, value) {
+    beginStyleWrite(el);
     let o = originals.get(el);
     if (!o) { o = {}; originals.set(el, o); }
     if (!(prop in o)) {
-      o[prop] = { value: el.style.getPropertyValue(prop), priority: el.style.getPropertyPriority(prop) };
+      const h = prop === "background-color" && hoverFixed.get(el);
+      o[prop] = h ? { value: h.value, priority: h.priority } :
+        { value: el.style.getPropertyValue(prop), priority: el.style.getPropertyPriority(prop) };
     }
     el.style.setProperty(prop, value, "important");
-    ownStyles.set(el, el.getAttribute("style"));
+    endStyleWrite(el);
   }
 
   // Blend modes that multiply/darken a photo against the surface behind
@@ -532,6 +619,7 @@
   }
 
   function enqueue(nodes) {
+    if (!dynamicActive()) return;
     for (const n of nodes) if (n.nodeType === 1 && !scanned.has(n)) queue.push(n);
     pump();
   }
@@ -541,6 +629,7 @@
     const token = scanToken;
     const step = () => {
       if (token !== scanToken) return;
+      if (!dynamicActive()) { queue = []; pumping = false; return; }
       const batch = queue.splice(0, CHUNK);
       for (const el of batch) fixElement(el);
       if (token !== scanToken) return;
@@ -551,8 +640,10 @@
   }
 
   function startObserver() {
-    if (observer) return;
-    observer = new MutationObserver(mutations => {
+    if (observer || !dynamicActive()) return;
+    const own = new MutationObserver(mutations => {
+      if (observer !== own || !dynamicActive()) return;
+      noteDarkThemeMutations(mutations);
       const fresh = [];
       const restyle = new Set();
       for (const m of mutations) {
@@ -588,6 +679,7 @@
       }
       if (fresh.length) enqueue(fresh);
     });
+    observer = own;
     // Attribute changes are watched too, but our own inline-style writes
     // are recognised via ownStyles so they can't cause a feedback loop.
     observer.observe(document.documentElement, {
@@ -603,24 +695,25 @@
     for (const ref of fixedRefs) {
       const el = ref.deref();
       if (!el) continue;
-      const o = originals.get(el) || {};
-      for (const [prop, orig] of Object.entries(o)) {
-        if (orig.value) el.style.setProperty(prop, orig.value, orig.priority);
-        else el.style.removeProperty(prop);
-      }
-      originals.delete(el);
-      ownStyles.delete(el);
+      restoreStyle(el);
       el.removeAttribute(ATTR);
     }
     fixedRefs = [];
+    // Include hover-only elements that the resting scan did not mark.
+    for (const ref of styleRefs) {
+      const el = ref.deref();
+      if (el && styleSnapshots.has(el)) restoreStyle(el);
+    }
+    styleRefs = [];
   }
 
+  let photoRefs = [];
   function tagPhotoBackgrounds() {
     const token = ++photoToken;
     const els = document.querySelectorAll("div,section,article,header,footer,li,a,span");
     let i = 0;
     const step = () => {
-      if (token !== photoToken) return;
+      if (token !== photoToken || !isActive) return;
       const end = Math.min(i + CHUNK, els.length);
       for (; i < end; i++) {
         const el = els[i];
@@ -628,7 +721,11 @@
         const cs = getComputedStyle(el);
         if (cs.backgroundImage && cs.backgroundImage.includes("url(")) {
           const r = el.getBoundingClientRect();
-          if (r.width > 120 && r.height > 80) el.classList.add("dw-photo-bg");
+          if (r.width > 120 && r.height > 80) {
+            const original = el.getAttribute("class");
+            el.classList.add("dw-photo-bg");
+            photoRefs.push({ ref: new WeakRef(el), original, last: el.getAttribute("class") });
+          }
         }
       }
       if (token !== photoToken) return;
@@ -644,18 +741,133 @@
   let applySeq = 0;
   let appliedOnce = false;
 
+  let engaged = false;
+  let injectedStyles = [];
+  let cancelPendingRun = null;
+  let cancelBodyWait = null;
+
   function remove() {
+    isActive = false;
+    stopDarkChecks();
     photoToken++;
-    for (const id of [STYLE_ID, CUSTOM_ID]) {
-      const el = document.getElementById(id);
-      if (el) el.remove();
+    if (hoverRefreshTimer) { clearTimeout(hoverRefreshTimer); hoverRefreshTimer = null; }
+    if (cancelPendingRun) { cancelPendingRun(); cancelPendingRun = null; }
+    if (cancelBodyWait) cancelBodyWait();
+    if (!engaged) {
+      currentKey = null;
+      return;
     }
-    document.querySelectorAll(".dw-photo-bg").forEach(el => el.classList.remove("dw-photo-bg"));
+    for (const el of injectedStyles) el.remove();
+    injectedStyles = [];
+    for (const item of photoRefs) {
+      const el = item.ref.deref();
+      if (!el) continue;
+      if (el.getAttribute("class") === item.last) restoreAttribute(el, "class", item.original);
+      else el.classList.remove("dw-photo-bg");
+    }
+    photoRefs = [];
     stopHoverWatch();
     clearChromeNeutralize();
     hoverOverrides = "";
     clearDynamic();
+    engaged = false;
     currentKey = null;
+  }
+
+  // A native dark theme can appear after the first decision, for example
+  // when the body is still empty or a mail app finishes rendering.
+  let darkCheckTimer = null;
+  let stopDarkLifecycle = null;
+
+  function stopDarkChecks() {
+    if (darkCheckTimer) { clearTimeout(darkCheckTimer); darkCheckTimer = null; }
+    if (stopDarkLifecycle) { stopDarkLifecycle(); stopDarkLifecycle = null; }
+  }
+
+  function automaticSkipAllowed() {
+    return !!(isActive && document.body && lastState && lastState.autoSkipDark &&
+      !(lastState.sites[HOST] && lastState.sites[HOST].enabled === true));
+  }
+
+  function underlyingPageIsDark() {
+    const elements = new Set([document.documentElement, document.body]);
+    for (const [fx, fy] of [[0.5, 0.5], [0.65, 0.4], [0.35, 0.6], [0.5, 0.25], [0.75, 0.65]]) {
+      let el = document.elementFromPoint(innerWidth * fx, innerHeight * fy);
+      while (el) { elements.add(el); el = el.parentElement; }
+    }
+    const saved = [], sheets = [];
+    try {
+      // Synchronous inspection only: the browser does not paint this state.
+      for (const node of injectedStyles) {
+        if (node.sheet) {
+          sheets.push([node.sheet, node.sheet.disabled]);
+          node.sheet.disabled = true;
+        }
+      }
+      for (const el of elements) {
+        const snap = el && styleSnapshots.get(el);
+        if (!snap) continue;
+        syncSiteStyle(el);
+        saved.push([el, el.getAttribute("style")]);
+        restoreAttribute(el, "style", snap.original);
+      }
+      return pageIsAlreadyDark();
+    } finally {
+      for (const [el, attr] of saved) restoreAttribute(el, "style", attr);
+      for (const [sheet, disabled] of sheets) sheet.disabled = disabled;
+    }
+  }
+
+  function checkLateDark() {
+    if (!automaticSkipAllowed() || !underlyingPageIsDark()) return;
+    remove();
+    currentKey = "off";
+    isActive = false;
+    skippedDark = true;
+    writeFlashFlag(false);
+    if (IS_TOP) {
+      try { chrome.runtime.sendMessage({ type: "dw-state", active: false }).catch(() => {}); } catch (e) {}
+    }
+  }
+
+  function scheduleDarkCheck() {
+    if (darkCheckTimer || !automaticSkipAllowed()) return;
+    darkCheckTimer = setTimeout(() => {
+      darkCheckTimer = null;
+      checkLateDark();
+    }, 300);
+  }
+
+  function startDarkChecks() {
+    const listener = () => scheduleDarkCheck();
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", listener, { once: true });
+    if (document.readyState !== "complete") window.addEventListener("load", listener, { once: true });
+    stopDarkLifecycle = () => {
+      document.removeEventListener("DOMContentLoaded", listener);
+      window.removeEventListener("load", listener);
+    };
+  }
+
+  function noteDarkThemeMutations(mutations) {
+    if (!automaticSkipAllowed() || darkCheckTimer) return;
+    for (const m of mutations) {
+      if (m.type === "attributes") {
+        const t = m.target;
+        if (t !== document.documentElement && t !== document.body) continue;
+        if (m.attributeName === "style" && ownStyles.has(t) && ownStyles.get(t) === t.getAttribute("style")) continue;
+        scheduleDarkCheck();
+        return;
+      }
+      // Stylesheets added late can switch the whole page to a native theme.
+      if (m.type === "childList") {
+        for (const n of m.addedNodes) {
+          if (n.nodeType === 1 && (n.tagName === "STYLE" || n.tagName === "LINK") && !injectedStyles.includes(n)) {
+            scheduleDarkCheck();
+            return;
+          }
+        }
+      }
+    }
   }
 
   function pageIsAlreadyDark() {
@@ -685,28 +897,39 @@
 
   function waitForBody() {
     if (document.body) return Promise.resolve();
+    if (cancelBodyWait) cancelBodyWait();
     return new Promise(resolve => {
+      let done = false;
       const finish = () => {
-        if (!document.body) return;
+        if (done) return;
+        done = true;
         obs.disconnect();
+        clearTimeout(timer);
+        document.removeEventListener("DOMContentLoaded", finish);
+        if (cancelBodyWait === finish) cancelBodyWait = null;
         resolve();
       };
-      const obs = new MutationObserver(finish);
-      obs.observe(document.documentElement, { childList: true, subtree: true });
-      document.addEventListener("DOMContentLoaded", () => {
-        obs.disconnect();
-        resolve();
-      }, { once: true });
-      setTimeout(() => { obs.disconnect(); resolve(); }, 4000);
+      const obs = new MutationObserver(() => { if (document.body) finish(); });
+      obs.observe(document.documentElement || document, { childList: true, subtree: true });
+      document.addEventListener("DOMContentLoaded", finish, { once: true });
+      const timer = setTimeout(finish, 4000);
+      cancelBodyWait = finish;
     });
   }
 
+  function addStyle(id, text) {
+    const el = document.createElement("style");
+    el.id = id;
+    el.textContent = text;
+    (document.head || document.documentElement).appendChild(el);
+    injectedStyles.push(el);
+    engaged = true;
+    return el;
+  }
+
   function injectPreStyle() {
-    if (document.getElementById(STYLE_ID)) return;
-    const pre = document.createElement("style");
-    pre.id = STYLE_ID;
-    pre.textContent = "html{background:#121212!important;color-scheme:dark!important}";
-    (document.head || document.documentElement).appendChild(pre);
+    if (injectedStyles.some(el => el.id === STYLE_ID)) return;
+    addStyle(STYLE_ID, "html{background:#121212!important;color-scheme:dark!important}");
     currentKey = "pre";
   }
 
@@ -726,66 +949,71 @@
     // pages too — inverting one turns it light.
     const alreadyActive = currentKey && currentKey !== "off" && currentKey !== "pre";
     const explicitOn = !!(state.sites[HOST] && state.sites[HOST].enabled === true);
-    const skipDark = state.autoSkipDark && !alreadyActive && !explicitOn && pageIsAlreadyDark();
-    skippedDark = !!skipDark;
-    const inSchedule = nrWithinSchedule(state);
-    const active = state.globalEnabled && s.enabled && inSchedule && !skipDark &&
+    const permitted = state.globalEnabled && s.enabled && nrWithinSchedule(state) &&
       // Subframes in Filter mode: the top page's inversion darkens the
       // frame; theming inside it as well would double-invert.
       (IS_TOP || s.mode !== "filter");
+    const skipDark = state.autoSkipDark && !alreadyActive && !explicitOn && pageIsAlreadyDark();
+    skippedDark = !!skipDark;
+    const active = permitted && !skipDark;
     const key = active ? s.mode + "|" + (s.customCss || "") : "off";
     isActive = !!active;
 
     if (key === currentKey) {
       // Only sliders moved: update the sheet text, no rescan. This was
       // the big Gmail slowdown — every slider tick used to rescan the page.
-      const el = document.getElementById(STYLE_ID);
+      const el = injectedStyles.find(n => n.id === STYLE_ID);
       if (el && active) el.textContent = s.mode === "filter" ? filterSheet(s) : baseSheet(s);
       writeFlashFlag(isActive);
       return;
     }
     remove();
+    isActive = !!active;
     currentKey = key;
     writeFlashFlag(isActive);
     if (!active) return;
 
-    const style = document.createElement("style");
-    style.id = STYLE_ID;
-    style.textContent = s.mode === "filter" ? filterSheet(s) : baseSheet(s);
-    (document.head || document.documentElement).appendChild(style);
-    if (s.customCss) {
-      const custom = document.createElement("style");
-      custom.id = CUSTOM_ID;
-      custom.textContent = s.customCss;
-      (document.head || document.documentElement).appendChild(custom);
-    }
+    addStyle(STYLE_ID, s.mode === "filter" ? filterSheet(s) : baseSheet(s));
+    if (s.customCss) addStyle(CUSTOM_ID, s.customCss);
     const run = () => {
-      if (currentKey !== key) return;
+      cancelPendingRun = null;
+      if (!isActive || currentKey !== key) return;
       if (s.mode === "dynamic") {
         buildHoverOverrides();
-        const st = document.getElementById(STYLE_ID);
+        const st = injectedStyles.find(n => n.id === STYLE_ID);
         if (st) st.textContent = baseSheet(s);
         enqueue(document.body.querySelectorAll("*")); startObserver(); startHoverWatch();
       }
       else { tagPhotoBackgrounds(); startChromeNeutralize(); }
+      startDarkChecks();
     };
     if (document.body) run();
-    else document.addEventListener("DOMContentLoaded", run, { once: true });
+    else {
+      document.addEventListener("DOMContentLoaded", run, { once: true });
+      cancelPendingRun = () => document.removeEventListener("DOMContentLoaded", run);
+    }
   }
 
   let lastState = null;
   async function loadAndApply() {
     const seq = ++applySeq;
     try {
-      lastState = await nrLoadForHost(HOST);
+      const loaded = await nrLoadForHost(HOST);
       if (seq !== applySeq) return;
+      lastState = loaded;
+      // A newer settings load supersedes any earlier wait for the body.
+      if (cancelBodyWait) cancelBodyWait();
       const s = nrSettingsFor(lastState, HOST);
       const explicitOn = !!(lastState.sites[HOST] && lastState.sites[HOST].enabled === true);
       const maySkipDark = lastState.autoSkipDark && !explicitOn;
+      const permitted = !!(lastState.globalEnabled && s.enabled && nrWithinSchedule(lastState) &&
+        (IS_TOP || s.mode !== "filter"));
+      // Disabled, off-schedule and inherited Filter-mode frames leave the
+      // page alone immediately, without waiting or observing the document.
       // document_start has no <body> yet, so already-dark sampling would
       // always miss. Keep flash-prevention up, then judge once body exists.
-      if (maySkipDark && !document.body) {
-        if (lastState.globalEnabled && s.enabled && nrWithinSchedule(lastState) && (IS_TOP || s.mode !== "filter")) injectPreStyle();
+      if (permitted && maySkipDark && !document.body) {
+        injectPreStyle();
         await waitForBody();
         if (seq !== applySeq) return;
       }
@@ -798,17 +1026,9 @@
     } catch (e) {}
   }
 
-  // Anti-flash on reload for sites themed last time. Extension storage is
-  // invisible to the page. storage.session is not exposed to content
-  // scripts by default, so the flag lives in storage.local.
-  if (IS_TOP && HOST) {
-    try {
-      chrome.storage.local.get(FLASH_KEY).then(data => {
-        if (!appliedOnce && data && data[FLASH_KEY]) injectPreStyle();
-      }).catch(() => {});
-    } catch (e) {}
-  }
-
+  // Anti-flash now uses the current settings above. The old cached flag
+  // could be stale (for example after disabling a site with no tab open),
+  // and must not inject anything before those settings have been checked.
   loadAndApply();
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "sync") return;

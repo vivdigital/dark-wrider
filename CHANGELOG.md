@@ -5,6 +5,15 @@ All notable changes to Dark Wrider are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/).
 
+## [2.4.18] - 2026-12-30
+
+### Fixed
+
+- Disabled sites and pages skipped because they are already dark are left untouched. Disabled sites no longer watch the document while it loads, and a stale anti-flash flag can no longer inject a temporary stylesheet before current settings are read.
+- Turning Dark Wrider off now restores original inline styles and photo background classes exactly, including elements changed only on hover, and preserves later style edits made by the site. Pending hover refreshes, scans, and startup listeners are cancelled.
+
+- If a page renders or switches to its native dark theme after Dark Wrider started automatically, Dark Wrider now restores the page and leaves it untouched. An explicit per-site on setting still overrides this.
+
 ## [2.4.17] - 2026-12-29
 
 ### Changed
