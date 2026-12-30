@@ -5,6 +5,12 @@ All notable changes to Dark Wrider are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/).
 
+## [2.4.18] - 2026-12-30
+
+### Fixed
+
+- Pages left alone (site off, or already dark) could still get hover colour changes. Async scan/observer/hover work now stops when theming is off, pending hover refreshes are cancelled on removal, and already-dark detection samples more of the page including the page background, so split-pane layouts with dark chrome are recognised.
+
 ## [2.4.17] - 2026-12-29
 
 ### Changed

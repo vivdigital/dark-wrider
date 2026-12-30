@@ -257,6 +257,7 @@
   // Late-loaded stylesheets (SPAs) can add :hover rules after start.
   let hoverRefreshTimer = null;
   function scheduleHoverRefresh() {
+    if (!isActive || !currentKey || !currentKey.startsWith("dynamic|")) return;
     if (hoverRefreshTimer) return;
     hoverRefreshTimer = setTimeout(() => { hoverRefreshTimer = null; refreshHoverOverrides(); }, 500);
   }
@@ -532,6 +533,7 @@
   }
 
   function enqueue(nodes) {
+    if (!isActive || !currentKey || !currentKey.startsWith("dynamic|")) return;
     for (const n of nodes) if (n.nodeType === 1 && !scanned.has(n)) queue.push(n);
     pump();
   }
@@ -540,7 +542,8 @@
     pumping = true;
     const token = scanToken;
     const step = () => {
-      if (token !== scanToken) return;
+      if (token !== scanToken) { pumping = false; return; }
+      if (!isActive || !currentKey || !currentKey.startsWith("dynamic|")) { queue = []; pumping = false; return; }
       const batch = queue.splice(0, CHUNK);
       for (const el of batch) fixElement(el);
       if (token !== scanToken) return;
@@ -553,6 +556,7 @@
   function startObserver() {
     if (observer) return;
     observer = new MutationObserver(mutations => {
+      if (!isActive || !currentKey || !currentKey.startsWith("dynamic|")) return;
       const fresh = [];
       const restyle = new Set();
       for (const m of mutations) {
@@ -646,6 +650,7 @@
 
   function remove() {
     photoToken++;
+    if (hoverRefreshTimer) { clearTimeout(hoverRefreshTimer); hoverRefreshTimer = null; }
     for (const id of [STYLE_ID, CUSTOM_ID]) {
       const el = document.getElementById(id);
       if (el) el.remove();
@@ -663,8 +668,16 @@
     // Sample what is actually on screen, not just <body>: dashboards like
     // SMTP2GO have a dark sidebar/body but a white main area, which fooled
     // the old body-only check into skipping the page entirely.
-    const pts = [[0.5, 0.5], [0.65, 0.4], [0.35, 0.6], [0.5, 0.25], [0.75, 0.65]];
+    const pts = [[0.5, 0.5], [0.65, 0.4], [0.35, 0.6], [0.5, 0.25], [0.75, 0.65],
+                 [0.15, 0.3], [0.15, 0.7], [0.85, 0.3], [0.85, 0.85], [0.5, 0.9]];
     let dark = 0, light = 0;
+    // Split-pane apps (dark chrome, light reading pane) fooled the old
+    // 5-point sample. The page's own html/body background is a strong
+    // signal of its native theme, so it votes too.
+    for (const el of [document.documentElement, document.body]) {
+      const bg = parseRGB(getComputedStyle(el).backgroundColor);
+      if (bg && bg.a > 0.05) { if (luminance(bg) < 0.3) dark += 2; else light += 2; }
+    }
     for (const [fx, fy] of pts) {
       let el = document.elementFromPoint(innerWidth * fx, innerHeight * fy);
       while (el && el !== document.documentElement) {
