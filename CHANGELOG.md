@@ -81,14 +81,14 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- High-contrast v2 16px and 32px toolbar icons from Lumen: solid white silhouettes with vivid Wrider Red scanner bars and a thin dark outline, so the icon stands out on black, dark, and light Chrome toolbars. The 48px and 128px dark-tile badges are unchanged. The dimmed OFF icons at 16px and 32px got the same high-contrast treatment.
+- High-contrast v2 16px and 32px toolbar icons: solid white silhouettes with vivid Wrider Red scanner bars and a thin dark outline, so the icon stands out on black, dark, and light Chrome toolbars. The 48px and 128px dark-tile badges are unchanged. The dimmed OFF icons at 16px and 32px got the same high-contrast treatment.
 - Chrome Web Store listing name is now "Dark Wrider — Dark Mode & Night Theme for Every Website" and the short description is now "Smart dark mode for every website with per-site engines, theme presets, auto scheduling & image protection. 100% free & local."
 
 ## [2.4.11] - 2026-12-26
 
 ### Changed
 
-- New full-bleed 16px and 32px toolbar icons from Lumen, so the moon and Wrider Scanner bar read clearly on dark and light Chrome toolbars. The 48px and 128px dark-tile badges are unchanged.
+- New full-bleed 16px and 32px toolbar icons, so the moon and Wrider Scanner bar read clearly on dark and light Chrome toolbars. The 48px and 128px dark-tile badges are unchanged.
 - The toolbar "ON" text badge is gone. The toolbar icon now shows the bright icon when the current site is themed and a dimmed icon when it is off (site disabled, outside the schedule, skipped as already dark, or a restricted browser page), with the badge text always empty so nothing covers the icon. The existing live-state query and cache still decide which icon is shown, and any stale badge text is cleared on install or update.
 
 ## [2.4.10] - 2026-12-26
@@ -136,7 +136,7 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- Replaced the extension icons with Fred's approved Option A (Unified Wrider Scanner Hardware) icon set: `icons/icon16.png`, `icons/icon32.png`, `icons/icon48.png`, `icons/icon128.png`.
+- Replaced the extension icons with the Wrider Scanner icon set: `icons/icon16.png`, `icons/icon32.png`, `icons/icon48.png`, `icons/icon128.png`.
 - Added the master vector source `icons/icon.svg` (not included in the release zip).
 
 ## [2.4.6] - 2026-12-23
@@ -155,7 +155,7 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- New neutral Obsidian theme matching Grok `ot: canvas `#121212`, elevated surfaces about `#1f1f1f`–`#282828`, hairlines `#2e2e30`, text `#f5f5f5`, scrollbar track `#181819` and thumb `#3e3e40`. This replaces the `#181a1b` base.
+- New neutral Obsidian theme: canvas `#121212`, elevated surfaces about `#1f1f1f`–`#282828`, hairlines `#2e2e30`, text `#f5f5f5`, scrollbar track `#181819` and thumb `#3e3e40`. This replaces the `#181a1b` base.
 - Dynamic mode neutralises pale blue/blue-grey UI chrome (such as Google's `#f0f4f9`, `#edf2fa` and `#e8f0fe`) to neutral graphite, removing the blue/black mix. Pale red alerts, yellow warnings and coloured badges keep their hue. White lands on `#121212`, and slightly darker light greys step up to elevated graphite so cards and toolbars separate from the canvas.
 - Filter mode repaints pale blue chrome neutral light grey before inversion, so it comes out neutral graphite instead of dark navy. The page-wide filter stays plain CSS, so the Google Sheets menu bar and toolbar stay intact.
 - Hyperlinks are bright white `#ffffff` instead of lightened blue or lavender, in both modes. Underlines are left to the site, and button-like links keep their coloured fills.
@@ -177,7 +177,7 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- The default dark base is now soft charcoal `#1e1e1e` instead of near-black (`#0f0f0f`–`#121212`), which Fred found too strong on Google Sheets and Drive.
+- The default dark base is now soft charcoal `#1e1e1e` instead of near-black (`#0f0f0f`–`#121212`), for a softer appearance on sites such as Google Sheets and Drive.
 - Dynamic mode: the page and body background, the early anti-flash background, and the fallback surface are `#1e1e1e`. White backgrounds darken to `#1e1e1e` and light grey surfaces to about `#202020`. Tinted light backgrounds keep a muted tint and are lifted slightly, so pale red alerts become a deep muted red (about `#351d1d`) instead of near-black. Light borders and `<hr>` use `#3e3e42`, and scrollbars use a `#252526` track with a `#4a4a4a` thumb.
 - Dynamic mode: dark buttons still get their subtle light outline on the lighter charcoal base (the blend threshold was raised to match).
 - Filter mode: the page is still inverted on `<html>`, then an injected SVG filter raises the black floor to `#1e1e1e` (per-channel lighten). Light text and photo highlights are unchanged, and only near-black pixels in photos are lifted to charcoal. `position: fixed` headers keep working, and the SVG filter is removed when theming is turned off.
