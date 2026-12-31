@@ -5,6 +5,24 @@ All notable changes to Dark Wrider are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/).
 
+## [3.0.1] - 2026-12-31
+
+### Fixed
+
+- Dynamic mode now reads modern CSS colors such as oklch, oklab, lab, lch and color(), including the palette used by Tailwind 4. Headings and card text on those sites are converted instead of being left unreadable.
+- Dynamic mode re-checks an element from the site's own styles after a class or state change, so a tab that becomes selected can show its selected colors instead of keeping the colors pinned by the first scan. While the element is hovered, pressed or focused, the re-check waits until that state ends, so hover styling is not mistaken for a new resting color.
+- The Dynamic mode element budget counts only elements still on the page. After many themed rows leave a long-running page, later rows are themed again.
+- Links that paint their own light or bright background, such as a yellow button, keep the site's text color instead of being forced to white.
+- The anti-flash flag is stored only for sites that are themed, and the entry is removed when theming is turned off.
+- Per-site settings store only the user's own changes. Existing full copies are trimmed on update without changing how those sites currently look, so later changes to the defaults can reach them.
+- The popup repaints slider fills when a value changes instead of every 400 ms.
+- The extension description no longer includes promotional wording, in every language.
+
+### Unchanged
+
+- Filter remains the default engine for new installations. Existing installations keep their engine.
+- Disabled sites and pages that are already dark are still left untouched, and anti-flash behavior is unchanged.
+
 ## [3.0.0] - 2026-12-30
 
 ### Added

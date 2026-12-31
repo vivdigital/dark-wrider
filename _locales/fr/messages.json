@@ -3,7 +3,7 @@
     "message": "Dark Wrider — Mode sombre pour tous les sites web"
   },
   "appDesc": {
-    "message": "Mode sombre intelligent pour tous les sites, avec réglages par site, horaires et protection des images. Gratuit et local."
+    "message": "Mode sombre intelligent pour tous les sites, avec réglages par site, horaires et protection des images. Fonctionne localement."
   },
   "cmdToggleSite": {
     "message": "Activer ou désactiver Dark Wrider pour le site actuel"

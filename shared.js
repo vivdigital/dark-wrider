@@ -491,13 +491,76 @@ async function nrPatchMeta(patch) {
   return next;
 }
 
+// Per-site records store only what differs from what the site would
+// inherit (built-in defaults, the user's defaults, presets and a parent
+// domain). Fields equal to the inherited value are dropped, so later
+// changes to the defaults still reach that site.
+const NR_SITE_FIELDS = ["enabled", "mode", "engineChosen", "brightness", "contrast", "sepia", "grayscale", "warmth", "saturation", "dim", "oled", "customCss"];
+
+function nrInheritedSiteSettings(state, hostname) {
+  const sites = { ...(state.sites || {}) };
+  delete sites[hostname];
+  const inherited = nrSettingsFor({ ...state, sites }, hostname);
+  // Lists decide enabled-ness on top of site settings; compare against the
+  // value the site would have without its own record, before lists.
+  const noLists = { ...state, sites, allowList: [], disallowList: [] };
+  inherited.enabled = nrSettingsFor(noLists, hostname).enabled;
+  return inherited;
+}
+
+function nrSiteOverrides(state, hostname, settings) {
+  const inherited = nrInheritedSiteSettings(state, hostname);
+  const out = {};
+  if (!settings || typeof settings !== "object") return out;
+  for (const key of NR_SITE_FIELDS) {
+    if (!(key in settings) || settings[key] === undefined) continue;
+    if (key === "engineChosen") {
+      if (settings.engineChosen === true) out.engineChosen = true;
+      continue;
+    }
+    if (key === "mode" && settings.engineChosen === true) {
+      // An explicit engine choice stays pinned even when it matches today's default.
+      if (settings.mode === "filter" || settings.mode === "dynamic") out.mode = settings.mode;
+      continue;
+    }
+    if (key === "oled") {
+      if (typeof settings.oled === "boolean" && settings.oled !== nrOledFor(state, inherited)) out.oled = settings.oled;
+      continue;
+    }
+    if (!nrSame(settings[key], inherited[key])) out[key] = settings[key];
+  }
+  return out;
+}
+
+// Existing full copies keep their current effect: a field equal to what the
+// site inherits today is dropped, a field that differs is kept.
+async function nrMigrateSiteOverrides(state) {
+  // Only records that still carry a full copy are rewritten; a record that
+  // already holds just the user's changes is left alone, so a choice that
+  // happens to equal today's defaults is not dropped later.
+  const isFullCopy = site => ["brightness", "contrast", "sepia", "grayscale", "customCss"].every(k => k in site) && "mode" in site && "enabled" in site;
+  const items = {};
+  for (const [host, site] of Object.entries(state.sites || {})) {
+    if (!site || typeof site !== "object" || !isFullCopy(site)) continue;
+    const trimmed = nrSiteOverrides(state, host, site);
+    if (!nrSame(trimmed, site)) {
+      items[NR_SITE_PREFIX + host] = trimmed;
+      state.sites[host] = trimmed;
+    }
+  }
+  if (Object.keys(items).length) await chrome.storage.sync.set(items);
+  return Object.keys(items).length;
+}
+
 async function nrSaveSite(hostname, settings) {
+  const state = await nrLoad();
   const key = NR_SITE_PREFIX + hostname;
-  const meta = await chrome.storage.sync.get(NR_META_KEY);
-  if (!meta[NR_META_KEY]) await nrPatchMeta({});
+  if (!state || !(await chrome.storage.sync.get(NR_META_KEY))[NR_META_KEY]) await nrPatchMeta({});
+  const fresh = await nrLoad();
+  const payload = nrSiteOverrides(fresh, hostname, settings);
   const stored = await chrome.storage.sync.get(key);
-  if (!nrSame(stored[key], settings)) {
-    await chrome.storage.sync.set({ [key]: settings });
+  if (!nrSame(stored[key], payload)) {
+    await chrome.storage.sync.set({ [key]: payload });
   }
 }
 
@@ -573,6 +636,7 @@ if (typeof module !== "undefined" && module.exports) {
     nrSame, NR_LOOKS, nrOledFor, nrLookFor, nrSliderValue, nrSlidersNeutral, nrSliderFilterValue, nrMigrateLegacyStorage,
     nrLoad, nrLoadForHost,
     nrSave, nrPatchMeta, nrSaveSite, nrRemoveSite, nrReplaceAll, nrIsOurKey,
+    nrSiteOverrides, nrMigrateSiteOverrides,
     nrPopupStatus, nrBuildReport
   };
 }

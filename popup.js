@@ -227,13 +227,13 @@ function renderSiteList() {
   for (const host of hosts) {
     const li = document.createElement("li");
     const dot = document.createElement("span");
-    dot.className = "dot" + (state.sites[host].enabled ? " on" : "");
+    dot.className = "dot" + (nrSettingsFor(state, host).enabled ? " on" : "");
     const name = document.createElement("button");
     name.className = "host"; name.textContent = host;
     name.title = "Toggle Dark Wrider for " + host;
     name.onclick = async () => {
       if (host === hostname) cancelPendingSave();
-      state.sites[host] = { ...nrSettingsFor(state, host), enabled: !state.sites[host].enabled };
+      state.sites[host] = { ...nrSettingsFor(state, host), enabled: !nrSettingsFor(state, host).enabled };
       if (host === hostname) { settings = { ...state.sites[host] }; refreshUI(); }
       await nrSaveSite(host, state.sites[host]).catch(() => showNote("Couldn't save — Chrome sync rejected it (custom CSS too large?)."));
       if (host === hostname) { await refreshRuntime(); refreshUI(); } else renderSiteList();
@@ -506,5 +506,18 @@ function bindTabs() {
   window.addEventListener('load', function () { paintAll(); setTimeout(paintAll, 300); setTimeout(paintAll, 1200); });
   new MutationObserver(paintAll).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['value', 'min', 'max', 'hidden'] });
   // Popup scripts assign slider values as properties, which fire no event; keep the fill in sync.
-  setInterval(paintAll, 400);
+  // Slider values assigned as properties fire no event, so repaint when a
+  // range input's value is set instead of polling on a timer.
+  const valueDesc = typeof HTMLInputElement === 'function' ? Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value') : null;
+  if (valueDesc && valueDesc.set && valueDesc.get) {
+    Object.defineProperty(HTMLInputElement.prototype, 'value', {
+      configurable: true,
+      enumerable: valueDesc.enumerable,
+      get() { return valueDesc.get.call(this); },
+      set(v) {
+        valueDesc.set.call(this, v);
+        if (this.type === 'range') paint(this);
+      }
+    });
+  }
 })();

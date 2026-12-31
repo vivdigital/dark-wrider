@@ -4,6 +4,7 @@ importScripts("shared.js");
 chrome.runtime.onInstalled.addListener(async (details) => {
   await chrome.action.setBadgeText({ text: "" }).catch(() => {});
   await nrMigrateLegacyStorage().catch(() => {});
+  await nrMigrateSiteOverrides(await nrLoad()).catch(() => {});
   const stored = await chrome.storage.sync.get(null);
   if (!stored[NR_META_KEY]) {
     const existing = await nrLoad();

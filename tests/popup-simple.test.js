@@ -89,16 +89,22 @@ describe("simplified popup (browser)", { skip: r === null }, () => {
   it("saves each quick look for this site and preserves engine, CSS and other sites", () => {
     for (const name of ["soft", "balanced", "deep", "black"]) {
       const result = r.looks[name];
-      for (const [key, value] of Object.entries(S.NR_LOOKS[name])) assert.equal(result.site[key], value, name + ":" + key);
-      assert.equal(result.brightness, result.site.brightness);
-      assert.equal(result.contrast, result.site.contrast);
-      assert.equal(result.warmth, result.site.warmth);
-      assert.equal(result.dim, result.site.dim);
+      // Per-site records store only the user's changes; resolve them the
+      // way the popup and content script do before comparing.
+      const site = S.nrSettingsFor(S.nrAssemble(result.meta, { "example.com": result.site }), "example.com");
+      for (const [key, value] of Object.entries(S.NR_LOOKS[name])) {
+        if (key === "oled") assert.equal(S.nrOledFor(S.nrAssemble(result.meta, {}), site), value, name + ":oled");
+        else assert.equal(site[key], value, name + ":" + key);
+      }
+      assert.equal(result.brightness, site.brightness);
+      assert.equal(result.contrast, site.contrast);
+      assert.equal(result.warmth, site.warmth);
+      assert.equal(result.dim, site.dim);
       assert.deepEqual(result.selected, [name]);
       assert.deepEqual(result.pressed, [name]);
       assert.equal(result.custom, false);
-      assert.equal(result.site.mode, "filter");
-      assert.equal(result.site.customCss, "body { color: red; }");
+      assert.equal(site.mode, "filter");
+      assert.equal(site.customCss, "body { color: red; }");
       assert.deepEqual(result.other, r.default.other);
       assert.notEqual(result.meta.oled, true);
     }
@@ -109,7 +115,7 @@ describe("simplified popup (browser)", { skip: r === null }, () => {
     assert.deepEqual(r.custom.pressed, []);
     assert.equal(r.custom.custom, true);
     assert.deepEqual(r.after_pending.selected, ["soft"]);
-    assert.equal(r.after_pending.site.brightness, 100);
+    assert.equal(S.nrSettingsFor(S.nrAssemble(r.after_pending.meta, { "example.com": r.after_pending.site }), "example.com").brightness, 100);
   });
 
   it("opens Fine-tune and remembers whether it was open", () => {
