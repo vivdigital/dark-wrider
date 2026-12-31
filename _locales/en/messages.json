@@ -3,7 +3,7 @@
     "message": "Dark Wrider — Dark Mode & Night Theme for Every Website"
   },
   "appDesc": {
-    "message": "Smart dark mode for every website with per-site engines, theme presets, auto scheduling & image protection. 100% free & local."
+    "message": "Smart dark mode for every website with per-site engines, theme presets, auto scheduling & image protection. Runs locally."
   },
   "cmdToggleSite": {
     "message": "Toggle Dark Wrider for the current site"
