@@ -1,5 +1,5 @@
 'use strict';
-// Wrider family standing style (Fred, 2026-12-26) + the duplicated
+// Wrider family standing style + the duplicated
 // "This page can't be themed" status fix.
 const test = require('node:test');
 const assert = require('node:assert');

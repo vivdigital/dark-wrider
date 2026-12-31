@@ -57,7 +57,7 @@
     a !== undefined && a < 1
       ? `hsla(${Math.round(h)},${Math.round(s * 100)}%,${Math.round(l * 100)}%,${a})`
       : `hsl(${Math.round(h)},${Math.round(s * 100)}%,${Math.round(l * 100)}%)`;
-  // Obsidian palette sampled from Grok Bot: canvas #121212, elevated
+  // Obsidian palette: canvas #121212, elevated
   // surfaces #1f1f1f/#202020, hairlines ~#2e2e30, text #f5f5f5.
   let BASE_L = 18 / 255; // #121212; 0 with OLED true black
   function syncOledBase() { BASE_L = oledOn() ? 0 : 18 / 255; }
@@ -136,7 +136,7 @@
       html { background: ${base} !important; color-scheme: dark !important;
              ${filterRule} }
       body { background-color: ${base} !important; color: #f5f5f5 !important; }
-      /* Hyperlinks are bright white (Fred, v2.4.5) instead of lightened
+      /* Hyperlinks are bright white (v2.4.5) instead of lightened
          blue/lavender; underlines/decorations are left to the site so
          links stay distinguishable from body text. */
       a:any-link, a:any-link * { color: #ffffff !important; }
