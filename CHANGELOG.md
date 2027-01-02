@@ -5,6 +5,22 @@ All notable changes to Dark Wrider are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/).
 
+## [3.0.2] - 2027-01-01
+
+### Fixed
+
+- Filter mode no longer leaves some media as a photo negative. Embedded video players shown in a frame, such as the live player on some news sites, and other cross-origin frames are now shown in their normal colors.
+- Embed and object media are re-inverted like images and video.
+- Images inside a picture element are no longer inverted twice.
+- Raster background images are re-inverted on any element, including figures and custom elements, not only a fixed list of tags.
+- Media inside open shadow roots is re-inverted too.
+- Player frames, background images and media added or changed after the page loads are picked up as the page changes.
+- Media inside an element that is already re-inverted, such as a photo background, is no longer inverted a second time.
+
+### Unchanged
+
+- The Dynamic engine, the default settings, anti-flash behavior, and the hands-off behavior on disabled and already-dark sites are unchanged.
+
 ## [3.0.1] - 2026-12-31
 
 ### Fixed

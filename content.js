@@ -198,7 +198,9 @@
       /* iframes are NOT re-inverted: embedded light content should darken
          with the page, and subframes skip theming in Filter mode so
          nothing double-inverts. Photos/video are re-inverted to normal. */
-      img, video, canvas, picture { filter: invert(1) hue-rotate(180deg) !important; }${IS_SHEETS ? `
+      /* picture is left alone: its <img> is re-inverted, and inverting
+         both would turn the image back into a negative. */
+      img, video, canvas, embed:not([type="application/pdf"]), object:not([type="application/pdf"]) { filter: invert(1) hue-rotate(180deg) !important; }${IS_SHEETS ? `
       /* Sheets grid: the page inversion darkens the cells; a slight
          invert on the canvas lifts white cells from black to the
          #121212 obsidian base without touching hues. */
@@ -206,7 +208,13 @@
       /* Hyperlinks: black before inversion renders as white after it. */
       a:any-link:not([data-dw-link-bg]), a:any-link:not([data-dw-link-bg]) * { color: #000000 !important; }
       .dw-photo-bg { filter: invert(1) hue-rotate(180deg) !important; }
-      .dw-photo-bg img, .dw-photo-bg video { filter: none !important; }`;
+      /* Video-player frames and cross-origin frames are re-inverted whole. */
+      iframe.dw-media-frame { filter: invert(1) hue-rotate(180deg) !important; }
+      /* Media inside an element that is already re-inverted must not be
+         inverted a second time. */
+      .dw-photo-bg :is(img, video, canvas, embed, object, iframe),
+      iframe.dw-media-frame :is(img, video, canvas, embed, object, iframe),
+      :is(img, video, canvas, embed, object, iframe, picture).dw-media-nested { filter: none !important; }`;
   }
 
   // ---------- hover backgrounds ----------
@@ -1386,31 +1394,163 @@
     styleRefs = [];
   }
 
+  // ---------- filter mode: keep media looking normal ----------
+  // The page inversion on <html> turns photos, video and players into
+  // negatives, so media is inverted a second time to restore it. Plain
+  // img/video/canvas/embed/object are handled by the stylesheet. This scan
+  // handles the rest: raster background images, video-player iframes and
+  // cross-origin iframes, media inside open shadow roots (document
+  // stylesheets do not reach them), and media nested inside an element
+  // that is already re-inverted. It re-runs when the page changes.
   let photoRefs = [];
-  function tagPhotoBackgrounds() {
-    const token = ++photoToken;
-    const els = document.querySelectorAll("div,section,article,header,footer,li,a,span");
-    let i = 0;
-    const step = () => {
-      if (token !== photoToken || !isActive) return;
-      const end = Math.min(i + CHUNK, els.length);
-      for (; i < end; i++) {
-        const el = els[i];
-        if (el.classList.contains("dw-photo-bg")) continue;
-        const cs = getComputedStyle(el);
-        if (cs.backgroundImage && cs.backgroundImage.includes("url(")) {
+  const MEDIA_FRAME_CLASS = "dw-media-frame";
+  const MEDIA_NESTED_CLASS = "dw-media-nested";
+  const MEDIA_SELECTOR = "img, video, canvas, embed, object, iframe, picture";
+  const BG_SKIP_TAGS = new Set(["IMG", "VIDEO", "CANVAS", "PICTURE", "SVG", "SCRIPT", "STYLE", "IFRAME", "LINK", "HEAD"]);
+  const VIDEO_FRAME_PATH = /\/(embed|embeds|video|videos|videoplayer|player|live)(\/|$|\?|#|\.)|[?&](video|player)=/i;
+  const shadowRootsSeen = new Set();
+  const shadowSheets = [];
+  let mediaObserver = null;
+  let mediaScanTimer = null;
+  let mediaLoadHooked = false;
+
+  // Rules from the Filter sheet that belong inside shadow roots: the
+  // media re-inversion and the background/frame rules, without the
+  // page-level html rule.
+  function shadowMediaCss() {
+    const css = filterSheet(lastFilterSettings || {});
+    const start = css.indexOf("img, video, canvas, embed");
+    return start >= 0 ? css.slice(start) : "";
+  }
+  let lastFilterSettings = null;
+
+  function frameUrl(el) {
+    return el.getAttribute("src") || el.getAttribute("data-src") || "";
+  }
+  function isVideoFrame(el) {
+    if ((el.getAttribute("type") || "").toLowerCase() === "application/pdf") return false;
+    const raw = frameUrl(el);
+    let u = null;
+    try { u = raw ? new URL(raw, location.href) : null; } catch (e) { u = null; }
+    if (u && /\.pdf$/i.test(u.pathname)) return false;
+    if (u && (u.protocol === "http:" || u.protocol === "https:")) {
+      if (u.origin !== location.origin) return true; // cross-origin frame
+      if (VIDEO_FRAME_PATH.test(u.pathname + u.search)) return true;
+    }
+    // Same-origin frame without a telling URL: look for a player inside.
+    try {
+      const doc = el.contentDocument;
+      if (doc && doc.querySelector("video, canvas")) return true;
+    } catch (e) {}
+    const allow = (el.getAttribute("allow") || "").toLowerCase();
+    if (/\bautoplay\b|\bencrypted-media\b|\bpicture-in-picture\b/.test(allow)) return true;
+    return false;
+  }
+
+  function ancestorReinverted(el) {
+    // Walk up through shadow hosts too.
+    let n = el.parentNode;
+    while (n) {
+      if (n.nodeType === 1 && (n.classList.contains("dw-photo-bg") || n.classList.contains(MEDIA_FRAME_CLASS))) return true;
+      if (n.nodeType === 11 && n.host) { n = n.host; continue; }
+      n = n.parentNode;
+    }
+    return false;
+  }
+
+  function setClass(el, cls, on) {
+    if (on && !el.classList.contains(cls)) {
+      const original = el.getAttribute("class");
+      el.classList.add(cls);
+      photoRefs.push({ ref: new WeakRef(el), original, last: el.getAttribute("class") });
+    } else if (!on && el.classList.contains(cls)) {
+      el.classList.remove(cls);
+    }
+  }
+
+  function ensureShadowMediaStyle(sr) {
+    if (shadowRootsSeen.has(sr)) return;
+    shadowRootsSeen.add(sr);
+    try {
+      const st = document.createElement("style");
+      st.setAttribute("data-dw-shadow-media", "");
+      st.textContent = shadowMediaCss();
+      sr.appendChild(st);
+      shadowSheets.push(st);
+    } catch (e) {}
+    if (mediaObserver) {
+      try { mediaObserver.observe(sr, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style", "src", "data-src"] }); } catch (e) {}
+    }
+  }
+
+  function scanMediaRoot(root) {
+    const els = root.querySelectorAll("*");
+    for (const el of els) {
+      const tag = el.tagName;
+      if (el.shadowRoot) {
+        ensureShadowMediaStyle(el.shadowRoot);
+        scanMediaRoot(el.shadowRoot);
+      }
+      if (tag === "IFRAME") {
+        const r = el.getBoundingClientRect();
+        const big = r.width >= 120 && r.height >= 68;
+        setClass(el, MEDIA_FRAME_CLASS, big && isVideoFrame(el));
+      } else if (!BG_SKIP_TAGS.has(tag)) {
+        const bg = getComputedStyle(el).backgroundImage || "";
+        if (bg.includes("url(")) {
           const r = el.getBoundingClientRect();
-          if (r.width > 120 && r.height > 80) {
-            const original = el.getAttribute("class");
-            el.classList.add("dw-photo-bg");
-            photoRefs.push({ ref: new WeakRef(el), original, last: el.getAttribute("class") });
-          }
+          if (el.classList.contains("dw-photo-bg") || (r.width > 120 && r.height > 80)) setClass(el, "dw-photo-bg", true);
+        } else if (el.classList.contains("dw-photo-bg")) {
+          // Background image removed later: stop re-inverting.
+          setClass(el, "dw-photo-bg", false);
         }
       }
-      if (token !== photoToken) return;
-      if (i < els.length) scheduleIdle(step);
-    };
-    step();
+    }
+    // Nested media: cancel the stylesheet's own re-inversion when an
+    // ancestor is already re-inverted.
+    for (const m of root.querySelectorAll(MEDIA_SELECTOR)) {
+      setClass(m, MEDIA_NESTED_CLASS, ancestorReinverted(m));
+    }
+  }
+
+  function scanFilterMedia() {
+    if (!isActive || !document.documentElement) return;
+    try { scanMediaRoot(document); } catch (e) {}
+  }
+
+  function scheduleMediaScan() {
+    if (mediaScanTimer) return;
+    mediaScanTimer = setTimeout(() => { mediaScanTimer = null; scanFilterMedia(); }, 250);
+  }
+
+  const MEDIA_OBSERVE = { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style", "src", "data-src", "srcset"] };
+
+  function tagPhotoBackgrounds(settings) {
+    lastFilterSettings = settings || lastFilterSettings;
+    scanFilterMedia();
+    // Players often load their frame after the first scan, and lazy
+    // images or background images can change later.
+    if (!mediaObserver) {
+      mediaObserver = new MutationObserver(() => { if (isActive) scheduleMediaScan(); });
+    }
+    mediaObserver.observe(document.documentElement, MEDIA_OBSERVE);
+    for (const sr of shadowRootsSeen) {
+      try { mediaObserver.observe(sr, MEDIA_OBSERVE); } catch (e) {}
+    }
+    if (!mediaLoadHooked) {
+      mediaLoadHooked = true;
+      document.addEventListener("load", e => {
+        if (isActive && e.target && e.target.tagName === "IFRAME") scheduleMediaScan();
+      }, true);
+    }
+  }
+
+  function clearFilterMedia() {
+    if (mediaObserver) mediaObserver.disconnect();
+    if (mediaScanTimer) { clearTimeout(mediaScanTimer); mediaScanTimer = null; }
+    for (const st of shadowSheets) { try { st.remove(); } catch (e) {} }
+    shadowSheets.length = 0;
+    shadowRootsSeen.clear();
   }
 
   // ---------- apply ----------
@@ -1438,11 +1578,12 @@
     }
     for (const el of injectedStyles) el.remove();
     injectedStyles = [];
+    clearFilterMedia();
     for (const item of photoRefs) {
       const el = item.ref.deref();
       if (!el) continue;
       if (el.getAttribute("class") === item.last) restoreAttribute(el, "class", item.original);
-      else el.classList.remove("dw-photo-bg");
+      else { el.classList.remove("dw-photo-bg"); el.classList.remove(MEDIA_FRAME_CLASS); el.classList.remove(MEDIA_NESTED_CLASS); }
     }
     photoRefs = [];
     stopHoverWatch();
@@ -1733,7 +1874,7 @@
         if (st) st.textContent = baseSheet(s);
         enqueue(document.body.querySelectorAll("*")); startObserver(); startHoverWatch(); startRecheckListeners();
       }
-      else { tagPhotoBackgrounds(); startChromeNeutralize(); }
+      else { tagPhotoBackgrounds(s); startChromeNeutralize(); }
       startLinkBackgrounds();
       startDarkChecks();
     };
