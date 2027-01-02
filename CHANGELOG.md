@@ -5,6 +5,18 @@ All notable changes to Dark Wrider are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/).
 
+## [3.0.3] - 2027-01-02
+
+### Fixed
+
+- Sites that are already dark are recognised more reliably and left alone. Some dark sites, such as the National Geographic home page, keep their page background transparent and put the dark color on a wrapper inside the page. The check looked at the first background color behind each sampled spot, which could be a light card color hidden under a photo, so it decided the page was light. In Filter mode that turned the dark page light.
+- The check now looks at what is actually painted on top at each spot, and it does not count photos or video as light or dark.
+- If a page becomes dark after it loads, for example when its content is drawn late, Dark Wrider checks again and stops theming it.
+
+### Unchanged
+
+- Light sites, including light sites with a dark header, are still darkened as before.
+
 ## [3.0.2] - 2027-01-01
 
 ### Fixed
