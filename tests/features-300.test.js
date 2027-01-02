@@ -54,8 +54,8 @@ describe("3.0.0 shared rules", () => {
     assert.ok(html.includes("Auto: follow system"));
   });
   it("version is 3.0.0", () => {
-    assert.equal(JSON.parse(read("manifest.json")).version, "3.0.1");
-    assert.equal(JSON.parse(read("package.json")).version, "3.0.1");
+    assert.equal(JSON.parse(read("manifest.json")).version, "3.0.2");
+    assert.equal(JSON.parse(read("package.json")).version, "3.0.2");
   });
 });
 
