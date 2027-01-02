@@ -1722,6 +1722,7 @@
 
   function noteDarkThemeMutations(mutations) {
     if (!automaticSkipAllowed() || darkCheckTimer) return;
+    let inspected = 0;
     for (const m of mutations) {
       if (m.type === "attributes") {
         const t = m.target;
@@ -1730,13 +1731,28 @@
         scheduleDarkCheck();
         return;
       }
-      // Stylesheets added late can switch the whole page to a native theme.
+      // Stylesheets added late can switch the whole page to a native theme,
+      // and content painted late (a dark wrapper rendered by the page's
+      // scripts) can make a page dark after the first check.
       if (m.type === "childList") {
         for (const n of m.addedNodes) {
-          if (n.nodeType === 1 && (n.tagName === "STYLE" || n.tagName === "LINK") && !injectedStyles.includes(n)) {
-            scheduleDarkCheck();
-            return;
+          if (n.nodeType !== 1 || injectedStyles.includes(n)) continue;
+          if (n.hasAttribute("data-dw-probe") || n.hasAttribute("data-dw-shadow-media")) continue;
+          if (n.tagName !== "STYLE" && n.tagName !== "LINK") {
+            // Only substantial visible content can change the page's overall
+            // brightness. Ignore small updates and our own temporary probes.
+            if (!n.isConnected || n.tagName === "SCRIPT") continue;
+            if (inspected++ >= 50) break;
+            let r = n.getBoundingClientRect();
+            if (!r.width && !r.height && n.parentElement && getComputedStyle(n).display === "contents") {
+              r = n.parentElement.getBoundingClientRect();
+            }
+            const w = Math.max(0, Math.min(r.right, innerWidth) - Math.max(r.left, 0));
+            const h = Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0));
+            if (w * h < innerWidth * innerHeight * 0.1) continue;
           }
+          scheduleDarkCheck();
+          return;
         }
       }
     }
@@ -1769,9 +1785,101 @@
     }
     if (dark + light === 0) {
       const bg = parseCssColor(getComputedStyle(document.body).backgroundColor);
-      return !!(bg && bg.a > 0.05 && luminance(bg) < 0.25);
+      if (bg && bg.a > 0.05 && luminance(bg) < 0.25) return true;
+      return paintedSurfacesAreDark();
     }
-    return dark > light;
+    if (dark > light) return true;
+    // The ancestor walk stops at the first opaque background, even when a
+    // photo paints over it. Look at what is painted on top at each point
+    // before deciding the page is light.
+    return paintedSurfacesAreDark();
+  }
+
+  // Classifies the topmost painted surface at a viewport point by walking
+  // the paint stack (topmost first) instead of the ancestor chain.
+  // Returns "dark", "light" or "media" (photos, video, background images).
+  function paintedSurfaceAt(x, y, originalStyle) {
+    let stack;
+    try { stack = document.elementsFromPoint(x, y); } catch (e) { return null; }
+    for (const el of stack) {
+      if (el === document.documentElement) break;
+      const tag = el.tagName;
+      if (tag === "IMG" || tag === "VIDEO" || tag === "CANVAS" || tag === "IFRAME" ||
+          tag === "EMBED" || tag === "OBJECT" || tag === "PICTURE") return "media";
+      const cs = originalStyle(el);
+      if (cs.visibility === "hidden") continue;
+      const bgi = cs.backgroundImage;
+      if (bgi && bgi !== "none" && bgi.includes("url(")) return "media";
+      const bg = parseCssColor(cs.backgroundColor);
+      if (bg && bg.a >= 0.5) return luminance(bg) < 0.3 ? "dark" : "light";
+    }
+    for (const el of [document.body, document.documentElement]) {
+      if (!el) continue;
+      const cs = originalStyle(el);
+      const bgi = cs.backgroundImage;
+      if (bgi && bgi !== "none" && bgi.includes("url(")) return "media";
+      const bg = parseCssColor(cs.backgroundColor);
+      if (bg && bg.a >= 0.5) return luminance(bg) < 0.3 ? "dark" : "light";
+    }
+    // Nothing painted: the browser's default canvas is white.
+    return "light";
+  }
+
+  // Grid sample of painted surfaces. Photos and video are not counted
+  // either way. The page counts as dark when dark surfaces outnumber
+  // light ones and cover a real share of the viewport, so a dark header
+  // or sidebar on a light page does not qualify.
+  function paintedSurfacesAreDark() {
+    if (!document.body || !innerWidth || !innerHeight) return false;
+    // Judge the site's own colours, not ours. The anti-flash sheet paints
+    // <html> dark, and Dynamic mode writes dark inline colours, so our
+    // sheets are disabled and our inline writes on sampled elements are
+    // swapped back to the site's original style while sampling. Restoring
+    // only sampled elements keeps this cheap on pages with thousands of
+    // themed rows. Nothing is painted in between.
+    const sheets = [], saved = [], cache = new Map();
+    const originalStyle = el => {
+      if (cache.has(el)) return cache.get(el);
+      const snap = styleSnapshots.get(el);
+      if (snap) {
+        syncSiteStyle(el);
+        const now = el.getAttribute("style");
+        if (now !== snap.original) {
+          saved.push([el, now]);
+          restoreAttribute(el, "style", snap.original);
+        }
+      }
+      const cs = getComputedStyle(el);
+      const value = {
+        visibility: cs.visibility,
+        backgroundImage: cs.backgroundImage,
+        backgroundColor: cs.backgroundColor
+      };
+      cache.set(el, value);
+      return value;
+    };
+    let dark = 0, light = 0;
+    const cols = 9, rows = 7;
+    try {
+      for (const node of injectedStyles) {
+        if (node.sheet && !node.sheet.disabled) {
+          sheets.push(node.sheet);
+          node.sheet.disabled = true;
+        }
+      }
+      for (let i = 0; i < cols; i++) {
+        for (let j = 0; j < rows; j++) {
+          const kind = paintedSurfaceAt(innerWidth * (i + 0.5) / cols, innerHeight * (j + 0.5) / rows, originalStyle);
+          if (kind === "dark") dark++;
+          else if (kind === "light") light++;
+        }
+      }
+    } finally {
+      for (const [el, attr] of saved) restoreAttribute(el, "style", attr);
+      for (const sheet of sheets) sheet.disabled = false;
+    }
+    const total = cols * rows;
+    return dark >= total * 0.15 && dark >= light * 1.25;
   }
 
   function waitForBody() {

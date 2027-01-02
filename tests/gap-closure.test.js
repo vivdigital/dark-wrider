@@ -161,7 +161,7 @@ describe("report a site", () => {
     category: "broken-layout",
     note: "menu overlaps",
     settings: { mode: "dynamic", brightness: 90 },
-    version: "3.0.2",
+    version: "3.0.3",
     browser: "Chrome 140.0"
   };
   it("carries only the domain, category and typed note", () => {
@@ -206,7 +206,7 @@ describe("localization", () => {
   });
   it("manifest uses default_locale and message placeholders", () => {
     const m = JSON.parse(read("manifest.json"));
-    assert.equal(m.version, "3.0.2");
+    assert.equal(m.version, "3.0.3");
     assert.equal(m.default_locale, "en");
     assert.equal(m.name, "__MSG_appName__");
     assert.equal(m.description, "__MSG_appDesc__");
